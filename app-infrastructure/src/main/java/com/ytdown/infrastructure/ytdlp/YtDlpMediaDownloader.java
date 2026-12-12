@@ -168,7 +168,10 @@ public final class YtDlpMediaDownloader implements MediaDownloader {
 
         if (request.downloadPlaylist()) {
             command.add("--yes-playlist");
-            if (request.playlistLimit() > 0) {
+            if (!request.playlistItemIndexes().isEmpty()) {
+                command.add("--playlist-items");
+                command.add(joinPlaylistItems(request.playlistItemIndexes()));
+            } else if (request.playlistLimit() > 0) {
                 command.add("--playlist-end");
                 command.add(String.valueOf(request.playlistLimit()));
             }
@@ -320,5 +323,16 @@ public final class YtDlpMediaDownloader implements MediaDownloader {
         return dot > 0 && dot < fileName.length() - 1
                 ? fileName.substring(dot + 1).toLowerCase()
                 : "";
+    }
+
+    private static String joinPlaylistItems(List<Integer> indexes) {
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < indexes.size(); i++) {
+            if (i > 0) {
+                text.append(',');
+            }
+            text.append(indexes.get(i));
+        }
+        return text.toString();
     }
 }

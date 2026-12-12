@@ -75,10 +75,15 @@ public final class LibraryView extends BorderPane {
         playAllButton.getStyleClass().add("primary-button");
         playAllButton.setOnAction(event -> playAll());
 
+        Button deleteAllButton = new Button("Excluir tudo");
+        deleteAllButton.setGraphic(Icons.of(Icons.TRASH, 16, "button-icon"));
+        deleteAllButton.getStyleClass().add("ghost-button");
+        deleteAllButton.setOnAction(event -> clearLibrary());
+
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
-        HBox tools = new HBox(10, searchField, spacer, importButton, playAllButton);
+        HBox tools = new HBox(10, searchField, spacer, importButton, deleteAllButton, playAllButton);
         tools.setAlignment(Pos.CENTER_LEFT);
 
         VBox header = new VBox(14, titles, tools);
@@ -135,6 +140,27 @@ public final class LibraryView extends BorderPane {
         List<MediaTrack> tracks = List.copyOf(filtered);
         int index = tracks.indexOf(track);
         playback.setQueue(tracks, Math.max(index, 0), "Biblioteca");
+    }
+
+    private void clearLibrary() {
+        List<MediaTrack> tracks = List.copyOf(context.library().tracks());
+        if (tracks.isEmpty()) {
+            info("A biblioteca ja esta vazia.");
+            return;
+        }
+        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
+        confirm.initOwner(getScene() == null ? null : getScene().getWindow());
+        confirm.setTitle("Excluir biblioteca");
+        confirm.setHeaderText("Excluir todas as faixas da biblioteca?");
+        confirm.setContentText(tracks.size() + " faixa(s) serao removidas da biblioteca. Os arquivos no disco nao serao apagados.");
+        if (confirm.showAndWait().filter(button -> button == javafx.scene.control.ButtonType.OK).isEmpty()) {
+            return;
+        }
+        for (MediaTrack track : tracks) {
+            context.library().removeTrack(track);
+        }
+        updateCount();
+        info("Biblioteca limpa.");
     }
 
     private void importDirectory() {

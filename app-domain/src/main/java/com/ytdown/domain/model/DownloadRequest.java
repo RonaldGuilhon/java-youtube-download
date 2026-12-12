@@ -1,6 +1,7 @@
 package com.ytdown.domain.model;
 
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -14,8 +15,9 @@ import java.util.Objects;
  * @param outputDirectory  pasta de destino
  * @param includeThumbnail baixar a miniatura (capa) junto com a midia
  * @param embedMetadata    gravar titulo/autor nos metadados do arquivo
- * @param downloadPlaylist true para baixar todos os itens da playlist da url
- * @param playlistLimit    numero maximo de itens da playlist (0 = sem limite)
+ * @param downloadPlaylist    true para baixar itens da playlist da url
+ * @param playlistLimit       numero maximo de itens da playlist (0 = sem limite)
+ * @param playlistItemIndexes indices (1-based) dos itens da playlist a baixar; vazio = usar limite/todos
  */
 public record DownloadRequest(
         String url,
@@ -27,7 +29,8 @@ public record DownloadRequest(
         boolean includeThumbnail,
         boolean embedMetadata,
         boolean downloadPlaylist,
-        int playlistLimit
+        int playlistLimit,
+        List<Integer> playlistItemIndexes
 ) {
 
     public DownloadRequest {
@@ -43,6 +46,18 @@ public record DownloadRequest(
         audioBitrateKbps = audioBitrateKbps <= 0 ? 192 : audioBitrateKbps;
         playlistLimit = Math.max(playlistLimit, 0);
         url = url.trim();
+        if (playlistItemIndexes == null || playlistItemIndexes.isEmpty()) {
+            playlistItemIndexes = List.of();
+        } else {
+            playlistItemIndexes = playlistItemIndexes.stream()
+                    .filter(Objects::nonNull)
+                    .mapToInt(Integer::intValue)
+                    .filter(i -> i > 0)
+                    .distinct()
+                    .sorted()
+                    .boxed()
+                    .toList();
+        }
     }
 
     public boolean isAudioOnly() {
@@ -65,6 +80,7 @@ public record DownloadRequest(
         private boolean embedMetadata = true;
         private boolean downloadPlaylist;
         private int playlistLimit;
+        private List<Integer> playlistItemIndexes = List.of();
 
         private Builder(String url) {
             this.url = url;
@@ -115,9 +131,14 @@ public record DownloadRequest(
             return this;
         }
 
+        public Builder playlistItemIndexes(List<Integer> value) {
+            this.playlistItemIndexes = value == null ? List.of() : List.copyOf(value);
+            return this;
+        }
+
         public DownloadRequest build() {
             return new DownloadRequest(url, mediaType, videoQuality, audioFormat, audioBitrateKbps,
-                    outputDirectory, includeThumbnail, embedMetadata, downloadPlaylist, playlistLimit);
+                    outputDirectory, includeThumbnail, embedMetadata, downloadPlaylist, playlistLimit, playlistItemIndexes);
         }
     }
 }

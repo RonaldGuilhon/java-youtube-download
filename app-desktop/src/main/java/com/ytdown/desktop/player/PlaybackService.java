@@ -265,6 +265,14 @@ public final class PlaybackService {
         }
         if (shuffle.get()) {
             if (shuffleBag.isEmpty()) {
+                if (automatic && repeatMode.get() == RepeatMode.OFF) {
+                    playing.set(false);
+                    progress.set(0);
+                    if (player != null) {
+                        player.seek(Duration.ZERO);
+                    }
+                    return;
+                }
                 refillShuffleBag(cursor);
                 if (shuffleBag.isEmpty()) {
                     return;

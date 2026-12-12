@@ -146,7 +146,7 @@ public final class YtDlpMediaInspector implements MediaInspector {
             }
         }
         if (items.isEmpty()) {
-            throw new DownloadException("A playlist nao possui itens publicos acessíveis.");
+            throw new DownloadException("A playlist não possui itens públicos acessíveis.");
         }
         return new PlaylistMetadata(id, title, uploader, items);
     }

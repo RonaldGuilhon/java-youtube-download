@@ -1,23 +1,23 @@
 /* ============================================================================
    YouTube Downloader - tema escuro inspirado no Spotify
-   Paleta: fundo #121212, superficie #181818, destaque verde #1DB954
+   Paleta: fundo #111111, superficie #292929, destaque verde #1DB954
    ============================================================================ */
 
 .root {
-    -fx-accent: #1db954;
-    -fx-focus-color: #1db954;
+    -fx-accent: #FACC15;
+    -fx-focus-color: #FACC15;
     -fx-faint-focus-color: transparent;
     -fx-font-family: "Segoe UI", "Inter", "Helvetica Neue", sans-serif;
-    -fx-background-color: #121212;
+    -fx-background-color: #111111;
     -fx-text-fill: #ffffff;
 }
 
 .app-shell {
-    -fx-background-color: #121212;
+    -fx-background-color: #111111;
 }
 
 .content-area {
-    -fx-background-color: linear-gradient(to bottom, #1a1a1a 0%, #121212 220px);
+    -fx-background-color: linear-gradient(to bottom, #1A1A1A 0%, #111111 220px);
 }
 
 /* ------------------------------------------------------------------ icones --- */
@@ -35,8 +35,8 @@
 
 /* --------------------------------------------------------------- sidebar ----- */
 .sidebar {
-    -fx-background-color: #000000;
-    -fx-border-color: transparent #000000 transparent transparent;
+    -fx-background-color: #111111;
+    -fx-border-color: transparent #292929 transparent transparent;
 }
 
 .sidebar-logo {
@@ -57,7 +57,7 @@
 }
 
 .tool-ok {
-    -fx-text-fill: #1db954;
+    -fx-text-fill: #FACC15;
     -fx-font-size: 11px;
 }
 
@@ -81,12 +81,12 @@
 }
 
 .nav-button.active {
-    -fx-background-color: #282828;
+    -fx-background-color: #292929;
     -fx-text-fill: #ffffff;
 }
 
 .nav-button.active .nav-icon {
-    -fx-background-color: #1db954;
+    -fx-background-color: #FACC15;
 }
 
 /* ----------------------------------------------------------------- paginas --- */
@@ -117,7 +117,7 @@
 }
 
 .card {
-    -fx-background-color: #181818;
+    -fx-background-color: #292929;
     -fx-background-radius: 10;
     -fx-border-radius: 10;
 }
@@ -126,7 +126,7 @@
 .url-field,
 .search-field,
 .text-field {
-    -fx-background-color: #2a2a2a;
+    -fx-background-color: #292929;
     -fx-text-fill: #ffffff;
     -fx-prompt-text-fill: #7a7a7a;
     -fx-background-radius: 24;
@@ -137,12 +137,12 @@
 .text-field:focused,
 .url-field:focused,
 .search-field:focused {
-    -fx-background-color: #333333;
+    -fx-background-color: #3A3A3A;
 }
 
 .primary-button {
-    -fx-background-color: #1db954;
-    -fx-text-fill: #000000;
+    -fx-background-color: #FACC15;
+    -fx-text-fill: #111111;
     -fx-font-weight: bold;
     -fx-font-size: 13px;
     -fx-background-radius: 24;
@@ -151,7 +151,7 @@
 }
 
 .primary-button:hover {
-    -fx-background-color: #1ed760;
+    -fx-background-color: #FDE047;
     -fx-scale-x: 1.02;
     -fx-scale-y: 1.02;
 }
@@ -161,7 +161,7 @@
 }
 
 .primary-button .button-icon {
-    -fx-background-color: #000000;
+    -fx-background-color: #111111;
 }
 
 .ghost-button {
@@ -183,7 +183,7 @@
 }
 
 .segmented {
-    -fx-background-color: #242424;
+    -fx-background-color: #292929;
     -fx-background-radius: 24;
     -fx-padding: 3;
 }
@@ -199,12 +199,12 @@
 }
 
 .segment:selected {
-    -fx-background-color: #ffffff;
-    -fx-text-fill: #000000;
+    -fx-background-color: #FACC15;
+    -fx-text-fill: #111111;
 }
 
 .combo {
-    -fx-background-color: #2a2a2a;
+    -fx-background-color: #292929;
     -fx-background-radius: 8;
     -fx-text-fill: #ffffff;
     -fx-font-size: 13px;
@@ -220,19 +220,19 @@
 }
 
 .combo-popup .list-view {
-    -fx-background-color: #282828;
+    -fx-background-color: #292929;
 }
 
 .combo-box-popup .list-view .list-cell {
     -fx-text-fill: #e0e0e0;
-    -fx-background-color: #282828;
+    -fx-background-color: #292929;
     -fx-padding: 8 12 8 12;
 }
 
 .combo-box-popup .list-view .list-cell:filled:hover,
 .combo-box-popup .list-view .list-cell:filled:selected {
-    -fx-background-color: #1db954;
-    -fx-text-fill: #000000;
+    -fx-background-color: #FACC15;
+    -fx-text-fill: #111111;
 }
 
 .field-label {
@@ -246,23 +246,23 @@
 }
 
 .check-box .box {
-    -fx-background-color: #2a2a2a;
+    -fx-background-color: #292929;
     -fx-border-color: #4a4a4a;
     -fx-border-radius: 4;
     -fx-background-radius: 4;
 }
 
 .check-box:selected .box {
-    -fx-background-color: #1db954;
-    -fx-border-color: #1db954;
+    -fx-background-color: #FACC15;
+    -fx-border-color: #FACC15;
 }
 
 .check-box:selected .mark {
-    -fx-background-color: #000000;
+    -fx-background-color: #111111;
 }
 
 .spinner {
-    -fx-background-color: #2a2a2a;
+    -fx-background-color: #292929;
     -fx-background-radius: 8;
 }
 
@@ -274,7 +274,7 @@
 
 .spinner .increment-arrow-button,
 .spinner .decrement-arrow-button {
-    -fx-background-color: #333333;
+    -fx-background-color: #3A3A3A;
 }
 
 .spinner .increment-arrow,
@@ -283,7 +283,7 @@
 }
 
 .preview-thumb {
-    -fx-background-color: #242424;
+    -fx-background-color: #292929;
     -fx-background-radius: 8;
     -fx-padding: 6;
 }
@@ -317,7 +317,7 @@
 }
 
 .log-area .content {
-    -fx-background-color: #101010;
+    -fx-background-color: #1A1A1A;
     -fx-background-radius: 8;
 }
 
@@ -338,7 +338,7 @@
 }
 
 .progress-bar > .bar {
-    -fx-background-color: #1db954;
+    -fx-background-color: #FACC15;
     -fx-background-radius: 3;
     -fx-background-insets: 0;
     -fx-padding: 3;
@@ -365,31 +365,53 @@
 }
 
 .slider:hover .track {
-    -fx-background-color: #1db954;
+    -fx-background-color: #FACC15;
 }
 
 /* ------------------------------------------------------------------ listas --- */
 .track-list,
-.playlist-list {
+.playlist-list,
+.playlist-preview-list {
     -fx-background-color: transparent;
     -fx-background-insets: 0;
     -fx-padding: 0;
 }
 
 .track-list .list-cell,
-.playlist-list .list-cell {
+.playlist-list .list-cell,
+.playlist-preview-list .list-cell {
     -fx-background-color: transparent;
     -fx-padding: 0 4 0 4;
+    -fx-text-fill: #e6e6e6;
+}
+
+.playlist-preview-list .list-cell:filled:hover {
+    -fx-background-color: #333333;
+    -fx-background-radius: 8;
+}
+
+.playlist-preview-list .list-cell:filled:selected {
+    -fx-background-color: #3A3A3A;
+    -fx-background-radius: 8;
+}
+
+.playlist-preview-list .check-box {
+    -fx-text-fill: #e6e6e6;
+}
+
+.playlist-preview-list .check-box .box {
+    -fx-background-color: #111111;
+    -fx-border-color: #6a6a6a;
 }
 
 .track-list .list-cell:filled:hover > .track-cell,
 .playlist-list .list-cell:filled:hover {
-    -fx-background-color: #232323;
+    -fx-background-color: #3A3A3A;
     -fx-background-radius: 8;
 }
 
 .track-list .list-cell:filled:selected > .track-cell {
-    -fx-background-color: #2a2a2a;
+    -fx-background-color: #292929;
     -fx-background-radius: 8;
 }
 
@@ -399,7 +421,7 @@
 }
 
 .track-cell-active .track-title {
-    -fx-text-fill: #1db954;
+    -fx-text-fill: #FACC15;
 }
 
 .track-title {
@@ -425,7 +447,7 @@
 }
 
 .track-play-icon {
-    -fx-background-color: #1db954;
+    -fx-background-color: #FACC15;
 }
 
 .list-view .placeholder .label {
@@ -459,7 +481,7 @@
 }
 
 .artwork-placeholder {
-    -fx-background-color: #282828;
+    -fx-background-color: #292929;
 }
 
 .artwork-icon {
@@ -467,7 +489,7 @@
 }
 
 .hero-artwork {
-    -fx-background-color: #181818;
+    -fx-background-color: #292929;
     -fx-background-radius: 16;
     -fx-padding: 0;
 }
@@ -497,11 +519,11 @@
 }
 
 .icon-button:hover {
-    -fx-background-color: #282828;
+    -fx-background-color: #292929;
 }
 
 .icon-button.active .transport-icon {
-    -fx-background-color: #1db954;
+    -fx-background-color: #FACC15;
 }
 
 .icon-button.active {
@@ -521,7 +543,7 @@
 }
 
 .play-toggle .icon {
-    -fx-background-color: #000000;
+    -fx-background-color: #111111;
 }
 
 .icon-button.big {
@@ -538,8 +560,8 @@
 }
 
 .now-playing-bar {
-    -fx-background-color: #181818;
-    -fx-border-color: #282828 transparent transparent transparent;
+    -fx-background-color: #292929;
+    -fx-border-color: #292929 transparent transparent transparent;
     -fx-border-width: 1 0 0 0;
 }
 
@@ -568,7 +590,7 @@
 
 /* --------------------------------------------------------------- dialog ------- */
 .dialog-pane {
-    -fx-background-color: #1e1e1e;
+    -fx-background-color: #292929;
 }
 
 .dialog-pane .label,
@@ -577,18 +599,18 @@
 }
 
 .dialog-pane .header-panel {
-    -fx-background-color: #181818;
+    -fx-background-color: #292929;
 }
 
 .dialog-pane .button {
-    -fx-background-color: #1db954;
-    -fx-text-fill: #000000;
+    -fx-background-color: #FACC15;
+    -fx-text-fill: #111111;
     -fx-background-radius: 20;
     -fx-font-weight: bold;
 }
 
 .tooltip {
-    -fx-background-color: #282828;
+    -fx-background-color: #292929;
     -fx-text-fill: #ffffff;
     -fx-background-radius: 6;
     -fx-font-size: 11px;

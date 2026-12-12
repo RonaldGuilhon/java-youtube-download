@@ -6,6 +6,7 @@ import com.ytdown.domain.model.MediaType;
 import com.ytdown.domain.model.Playlist;
 import com.ytdown.domain.port.LibraryRepository;
 import com.ytdown.infrastructure.media.MediaFileScanner;
+import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import org.slf4j.Logger;
@@ -143,11 +144,21 @@ public final class LibraryService {
     }
 
     private void refreshTracks() {
-        tracks.setAll(repository.findAllTracks());
+        List<MediaTrack> snapshot = repository.findAllTracks();
+        runOnFx(() -> tracks.setAll(snapshot));
     }
 
     private void refreshPlaylists() {
-        playlists.setAll(repository.findAllPlaylists());
+        List<Playlist> snapshot = repository.findAllPlaylists();
+        runOnFx(() -> playlists.setAll(snapshot));
+    }
+
+    private static void runOnFx(Runnable action) {
+        if (Platform.isFxApplicationThread()) {
+            action.run();
+        } else {
+            Platform.runLater(action);
+        }
     }
 
     public void close() {
