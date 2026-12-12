@@ -27,7 +27,10 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.stream.Collectors;
 import java.util.Optional;
 
 /**
@@ -80,7 +83,7 @@ public final class PlaylistsView extends BorderPane {
         playlistList.setItems(context.library().playlists());
         playlistList.getStyleClass().add("playlist-list");
         playlistList.setPlaceholder(new Label("Nenhuma playlist ainda."));
-        playlistList.setCellFactory(view -> new ListCell<>() {
+        playlistList.setCellFactory(view -> new ListCell<Playlist>() {
             @Override
             protected void updateItem(Playlist item, boolean empty) {
                 super.updateItem(item, empty);
@@ -249,9 +252,9 @@ public final class PlaylistsView extends BorderPane {
         java.util.Set<Long> existing = new java.util.HashSet<>(target.trackIds());
         source.setItems(FXCollections.observableArrayList(context.library().tracks().stream()
                 .filter(track -> !existing.contains(track.id()))
-                .toList()));
+                .collect(Collectors.toList())));
         source.setPrefSize(420, 320);
-        source.setCellFactory(view -> new ListCell<>() {
+        source.setCellFactory(view -> new ListCell<MediaTrack>() {
             @Override
             protected void updateItem(MediaTrack item, boolean empty) {
                 super.updateItem(item, empty);
@@ -261,8 +264,9 @@ public final class PlaylistsView extends BorderPane {
         dialog.getDialogPane().setContent(new StackPane(source));
 
         dialog.setResultConverter(button -> button == ButtonType.OK
-                ? List.copyOf(source.getSelectionModel().getSelectedItems()) : List.of());
-        return dialog.showAndWait().orElse(List.of());
+                ? Collections.unmodifiableList(new ArrayList<MediaTrack>(source.getSelectionModel().getSelectedItems()))
+                : Collections.<MediaTrack>emptyList());
+        return dialog.showAndWait().orElse(Collections.<MediaTrack>emptyList());
     }
 
     private void playSelection() {
@@ -271,14 +275,14 @@ public final class PlaylistsView extends BorderPane {
         }
         Playlist selected = playlistList.getSelectionModel().getSelectedItem();
         String label = selected == null ? "Playlist" : selected.name();
-        playback.setQueue(List.copyOf(currentTracks), 0, label);
+        playback.setQueue(Collections.unmodifiableList(new ArrayList<MediaTrack>(currentTracks)), 0, label);
     }
 
     private void playTrackAt(MediaTrack track) {
         int index = currentTracks.indexOf(track);
         Playlist selected = playlistList.getSelectionModel().getSelectedItem();
         String label = selected == null ? "Playlist" : selected.name();
-        playback.setQueue(List.copyOf(currentTracks), Math.max(index, 0), label);
+        playback.setQueue(Collections.unmodifiableList(new ArrayList<MediaTrack>(currentTracks)), Math.max(index, 0), label);
     }
 
     private ContextMenu buildTrackMenu(MediaTrack track) {

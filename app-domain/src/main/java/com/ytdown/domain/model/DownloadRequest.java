@@ -1,62 +1,67 @@
 package com.ytdown.domain.model;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 
 /**
  * Pedido de download. Imutavel, construido via {@link Builder}.
- *
- * @param url              url do video ou da playlist
- * @param mediaType        video ou apenas audio
- * @param videoQuality     resolucao maxima (ignorada quando {@code mediaType == AUDIO})
- * @param audioFormat      formato de saida do audio (ignorado quando {@code mediaType == VIDEO})
- * @param audioBitrateKbps bitrate do audio em kbps
- * @param outputDirectory  pasta de destino
- * @param includeThumbnail baixar a miniatura (capa) junto com a midia
- * @param embedMetadata    gravar titulo/autor nos metadados do arquivo
- * @param downloadPlaylist    true para baixar itens da playlist da url
- * @param playlistLimit       numero maximo de itens da playlist (0 = sem limite)
- * @param playlistItemIndexes indices (1-based) dos itens da playlist a baixar; vazio = usar limite/todos
  */
-public record DownloadRequest(
-        String url,
-        MediaType mediaType,
-        VideoQuality videoQuality,
-        AudioFormat audioFormat,
-        int audioBitrateKbps,
-        Path outputDirectory,
-        boolean includeThumbnail,
-        boolean embedMetadata,
-        boolean downloadPlaylist,
-        int playlistLimit,
-        List<Integer> playlistItemIndexes
-) {
+public final class DownloadRequest {
 
-    public DownloadRequest {
-        if (url == null || url.isBlank()) {
+    private final String url;
+    private final MediaType mediaType;
+    private final VideoQuality videoQuality;
+    private final AudioFormat audioFormat;
+    private final int audioBitrateKbps;
+    private final Path outputDirectory;
+    private final boolean includeThumbnail;
+    private final boolean embedMetadata;
+    private final boolean downloadPlaylist;
+    private final int playlistLimit;
+    private final List<Integer> playlistItemIndexes;
+
+    public DownloadRequest(String url,
+                           MediaType mediaType,
+                           VideoQuality videoQuality,
+                           AudioFormat audioFormat,
+                           int audioBitrateKbps,
+                           Path outputDirectory,
+                           boolean includeThumbnail,
+                           boolean embedMetadata,
+                           boolean downloadPlaylist,
+                           int playlistLimit,
+                           List<Integer> playlistItemIndexes) {
+        if (url == null || url.trim().isEmpty()) {
             throw new IllegalArgumentException("Informe a URL do video ou da playlist");
         }
         Objects.requireNonNull(mediaType, "mediaType");
         if (outputDirectory == null) {
             throw new IllegalArgumentException("Informe a pasta de destino");
         }
-        videoQuality = videoQuality == null ? VideoQuality.BEST : videoQuality;
-        audioFormat = audioFormat == null ? AudioFormat.MP3 : audioFormat;
-        audioBitrateKbps = audioBitrateKbps <= 0 ? 192 : audioBitrateKbps;
-        playlistLimit = Math.max(playlistLimit, 0);
-        url = url.trim();
+        this.url = url.trim();
+        this.mediaType = mediaType;
+        this.videoQuality = videoQuality == null ? VideoQuality.BEST : videoQuality;
+        this.audioFormat = audioFormat == null ? AudioFormat.MP3 : audioFormat;
+        this.audioBitrateKbps = audioBitrateKbps <= 0 ? 192 : audioBitrateKbps;
+        this.outputDirectory = outputDirectory;
+        this.includeThumbnail = includeThumbnail;
+        this.embedMetadata = embedMetadata;
+        this.downloadPlaylist = downloadPlaylist;
+        this.playlistLimit = Math.max(playlistLimit, 0);
         if (playlistItemIndexes == null || playlistItemIndexes.isEmpty()) {
-            playlistItemIndexes = List.of();
+            this.playlistItemIndexes = Collections.<Integer>emptyList();
         } else {
-            playlistItemIndexes = playlistItemIndexes.stream()
-                    .filter(Objects::nonNull)
-                    .mapToInt(Integer::intValue)
-                    .filter(i -> i > 0)
-                    .distinct()
-                    .sorted()
-                    .boxed()
-                    .toList();
+            List<Integer> cleaned = new ArrayList<Integer>();
+            for (Integer value : playlistItemIndexes) {
+                if (value != null && value.intValue() > 0 && !cleaned.contains(value)) {
+                    cleaned.add(value);
+                }
+            }
+            Collections.sort(cleaned);
+            this.playlistItemIndexes = Collections.unmodifiableList(cleaned);
         }
     }
 
@@ -67,6 +72,18 @@ public record DownloadRequest(
     public static Builder builder(String url) {
         return new Builder(url);
     }
+
+    public String url() { return url; }
+    public MediaType mediaType() { return mediaType; }
+    public VideoQuality videoQuality() { return videoQuality; }
+    public AudioFormat audioFormat() { return audioFormat; }
+    public int audioBitrateKbps() { return audioBitrateKbps; }
+    public Path outputDirectory() { return outputDirectory; }
+    public boolean includeThumbnail() { return includeThumbnail; }
+    public boolean embedMetadata() { return embedMetadata; }
+    public boolean downloadPlaylist() { return downloadPlaylist; }
+    public int playlistLimit() { return playlistLimit; }
+    public List<Integer> playlistItemIndexes() { return playlistItemIndexes; }
 
     public static final class Builder {
 
@@ -80,59 +97,24 @@ public record DownloadRequest(
         private boolean embedMetadata = true;
         private boolean downloadPlaylist;
         private int playlistLimit;
-        private List<Integer> playlistItemIndexes = List.of();
+        private List<Integer> playlistItemIndexes = Collections.<Integer>emptyList();
 
         private Builder(String url) {
             this.url = url;
         }
 
-        public Builder mediaType(MediaType value) {
-            this.mediaType = value;
-            return this;
-        }
-
-        public Builder videoQuality(VideoQuality value) {
-            this.videoQuality = value;
-            return this;
-        }
-
-        public Builder audioFormat(AudioFormat value) {
-            this.audioFormat = value;
-            return this;
-        }
-
-        public Builder audioBitrateKbps(int value) {
-            this.audioBitrateKbps = value;
-            return this;
-        }
-
-        public Builder outputDirectory(Path value) {
-            this.outputDirectory = value;
-            return this;
-        }
-
-        public Builder includeThumbnail(boolean value) {
-            this.includeThumbnail = value;
-            return this;
-        }
-
-        public Builder embedMetadata(boolean value) {
-            this.embedMetadata = value;
-            return this;
-        }
-
-        public Builder downloadPlaylist(boolean value) {
-            this.downloadPlaylist = value;
-            return this;
-        }
-
-        public Builder playlistLimit(int value) {
-            this.playlistLimit = value;
-            return this;
-        }
+        public Builder mediaType(MediaType value) { this.mediaType = value; return this; }
+        public Builder videoQuality(VideoQuality value) { this.videoQuality = value; return this; }
+        public Builder audioFormat(AudioFormat value) { this.audioFormat = value; return this; }
+        public Builder audioBitrateKbps(int value) { this.audioBitrateKbps = value; return this; }
+        public Builder outputDirectory(Path value) { this.outputDirectory = value; return this; }
+        public Builder includeThumbnail(boolean value) { this.includeThumbnail = value; return this; }
+        public Builder embedMetadata(boolean value) { this.embedMetadata = value; return this; }
+        public Builder downloadPlaylist(boolean value) { this.downloadPlaylist = value; return this; }
+        public Builder playlistLimit(int value) { this.playlistLimit = value; return this; }
 
         public Builder playlistItemIndexes(List<Integer> value) {
-            this.playlistItemIndexes = value == null ? List.of() : List.copyOf(value);
+            this.playlistItemIndexes = value == null ? Collections.<Integer>emptyList() : new ArrayList<Integer>(value);
             return this;
         }
 

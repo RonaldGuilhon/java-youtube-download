@@ -8,6 +8,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
@@ -22,7 +24,7 @@ import java.util.stream.Stream;
 public final class MediaFileScanner {
 
     private static final Pattern NAME_PATTERN = Pattern.compile("^(.*)\\[([A-Za-z0-9_-]{6,})]$");
-    private static final List<String> IMAGE_EXTENSIONS = List.of("jpg", "jpeg", "png", "webp");
+    private static final List<String> IMAGE_EXTENSIONS = Arrays.asList("jpg", "jpeg", "png", "webp");
     private static final int MAX_FILES = 2000;
 
     /**
@@ -78,7 +80,7 @@ public final class MediaFileScanner {
                 title = matcher.group(1).trim();
                 artist = "YouTube";
             }
-            if (title.isBlank()) {
+            if (title.trim().isEmpty()) {
                 title = base;
             }
             return new MediaTrack(MediaTrack.NEW, title, artist, file, findArtwork(file),

@@ -19,10 +19,10 @@ public enum MediaType {
     /** Extensoes de arquivo consideradas deste tipo ao importar uma pasta. */
     public boolean matchesExtension(String extension) {
         String ext = extension == null ? "" : extension.toLowerCase();
-        return switch (this) {
-            case VIDEO -> ext.equals("mp4") || ext.equals("mkv") || ext.equals("webm") || ext.equals("mov");
-            case AUDIO -> ext.equals("mp3") || ext.equals("m4a") || ext.equals("opus")
-                    || ext.equals("wav") || ext.equals("aac") || ext.equals("flac");
-        };
+        if (this == VIDEO) {
+            return "mp4".equals(ext) || "mkv".equals(ext) || "webm".equals(ext) || "mov".equals(ext);
+        }
+        return "mp3".equals(ext) || "m4a".equals(ext) || "opus".equals(ext)
+                || "wav".equals(ext) || "aac".equals(ext) || "flac".equals(ext);
     }
 }

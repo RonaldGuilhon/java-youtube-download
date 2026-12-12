@@ -1,4 +1,4 @@
-﻿# YouTube Downloader
+# YouTube Downloader
 
 Aplicativo desktop em **Java + JavaFX** para baixar vídeos/áudios do YouTube (via `yt-dlp`) e reproduzir a biblioteca local em um player estilo streaming.
 
@@ -6,8 +6,9 @@ Aplicativo desktop em **Java + JavaFX** para baixar vídeos/áudios do YouTube (
 
 - Análise de URL (vídeo ou playlist) com metadados antes do download.
 - Download de vídeo (qualidade selecionável) ou somente áudio (`mp3`, `m4a`, `opus`, `wav`).
+- Seleção de itens da playlist (checkbox por item, todos marcados por padrão).
 - Progresso em tempo real, log e cancelamento.
-- Biblioteca local persistida em SQLite (com importação de pastas).
+- Biblioteca local persistida em SQLite (importação de pastas e remoção de faixas).
 - Player com fila, próxima/anterior, aleatório, repetição, seek e volume.
 - Playlists criadas pelo usuário.
 
@@ -21,21 +22,22 @@ Projeto Maven multi-módulo:
 
 ## Requisitos
 
-- Windows (scripts atuais em PowerShell).
-- Docker Desktop (para compilar, pois o host pode não ter JDK 21/Maven configurados).
-- Conexão com internet no bootstrap (baixa JDK 21 portátil, `yt-dlp` e `ffmpeg`).
+- Windows.
+- **Java 8** (JDK 8 com JavaFX) para compilar/executar localmente.
+- Maven (ou o Maven do NetBeans).
+- Conexão com internet no bootstrap (baixa `yt-dlp` e `ffmpeg`).
 
 > O app usa `yt-dlp` e `ffmpeg` externos. O `bootstrap` baixa versões portáteis para `.tools/`.
 
 ## Como executar (Windows)
 
-1. Baixar ferramentas portáteis (JDK 21 + yt-dlp + ffmpeg):
+1. Baixar ferramentas portáteis (`yt-dlp` + `ffmpeg`):
 
    ```powershell
    .\scripts\bootstrap.ps1
    ```
 
-2. Compilar (via Docker):
+2. Compilar:
 
    ```powershell
    .\scripts\build.ps1
@@ -47,11 +49,39 @@ Projeto Maven multi-módulo:
    .\scripts\run.ps1
    ```
 
+## Gerar JAR (para o usuário executar)
+
+Para gerar o JAR do app:
+
+```powershell
+.\scripts\package-jar.ps1
+```
+
+Saída:
+- `app-desktop\target\ytdown-desktop.jar`
+- Dependências em `app-desktop\target\lib\`
+
+Como executar (Java 8):
+
+```powershell
+.\scripts\run-jar.ps1
+```
+
+Ou manualmente:
+
+```powershell
+java -cp "app-desktop\target\ytdown-desktop.jar;app-desktop\target\lib\*" com.ytdown.desktop.Launcher
+```
+
+> Observação: o projeto usa **Java 8**. O `Main-Class` do JAR está configurado, mas como as dependências ficam em `target/lib`, o uso recomendado é `run-jar.ps1` (ou o classpath acima).
+
 ## Scripts
 
-- `scripts/bootstrap.ps1` — baixa JDK 21 (Temurin), `yt-dlp.exe` e `ffmpeg` para `.tools/`.
-- `scripts/build.ps1` — compila com `maven:3.9-eclipse-temurin-21` via Docker. Use `-SkipTests` se necessário.
-- `scripts/run.ps1` — inicia o app com o JDK 21 portátil e o classpath de `app-desktop/target`.
+- `scripts/bootstrap.ps1` — baixa `yt-dlp.exe` e `ffmpeg` para `.tools/`.
+- `scripts/build.ps1` — compila com Maven usando Java 8 local. Use `-SkipTests` se necessário.
+- `scripts/package-jar.ps1` — empacota o JAR (via build).
+- `scripts/run.ps1` — inicia o app com o classpath de `app-desktop/target`.
+- `scripts/run-jar.ps1` — inicia o app usando o JAR gerado.
 
 ## Dados locais
 

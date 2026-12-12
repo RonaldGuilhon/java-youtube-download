@@ -7,7 +7,10 @@ import org.slf4j.LoggerFactory;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
@@ -68,7 +71,7 @@ public final class ToolResolver {
         addIfPresent(directories, System.getProperty("ytdown.tools.dir"));
         addIfPresent(directories, System.getenv("YTDOWN_TOOLS_DIR"));
 
-        Path base = Path.of("").toAbsolutePath();
+        Path base = Paths.get("").toAbsolutePath();
         for (int level = 0; level < 4 && base != null; level++) {
             directories.add(base.resolve(".tools").resolve("bin"));
             directories.add(base.resolve(".tools"));
@@ -80,8 +83,8 @@ public final class ToolResolver {
     }
 
     private static void addIfPresent(Set<Path> target, String value) {
-        if (value != null && !value.isBlank()) {
-            target.add(Path.of(value.trim()).toAbsolutePath());
+        if (value != null && !value.trim().isEmpty()) {
+            target.add(Paths.get(value.trim()).toAbsolutePath());
         }
     }
 
@@ -100,20 +103,20 @@ public final class ToolResolver {
 
     private static List<String> executableNames(String baseName) {
         if (!WINDOWS) {
-            return List.of(baseName);
+            return Collections.singletonList(baseName);
         }
-        return List.of(baseName + ".exe", baseName + ".cmd", baseName + ".bat", baseName);
+        return Arrays.asList(baseName + ".exe", baseName + ".cmd", baseName + ".bat", baseName);
     }
 
     private static Path findOnPath(String baseName) {
         String path = System.getenv("PATH");
-        if (path == null || path.isBlank()) {
+        if (path == null || path.trim().isEmpty()) {
             return null;
         }
         List<Path> candidates = new ArrayList<>();
         for (String entry : path.split(File.pathSeparator)) {
-            if (!entry.isBlank()) {
-                candidates.add(Path.of(entry));
+            if (!entry.trim().isEmpty()) {
+                candidates.add(Paths.get(entry));
             }
         }
         for (Path directory : candidates) {

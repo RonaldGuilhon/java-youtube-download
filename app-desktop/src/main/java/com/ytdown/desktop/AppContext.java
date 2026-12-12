@@ -7,7 +7,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.nio.file.Files;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.Optional;
 
 /**
@@ -47,10 +49,10 @@ public final class AppContext implements AutoCloseable {
 
     private static Path resolveDataDirectory() {
         String configured = System.getProperty("ytdown.data.dir");
-        if (configured != null && !configured.isBlank()) {
-            return Path.of(configured.trim()).toAbsolutePath();
+        if (configured != null && !configured.trim().isEmpty()) {
+            return Paths.get(configured.trim()).toAbsolutePath();
         }
-        return Path.of(System.getProperty("user.home"), ".ytdown");
+        return Paths.get(System.getProperty("user.home"), ".ytdown");
     }
 
     private void applyStoredPreferences() {
@@ -83,10 +85,13 @@ public final class AppContext implements AutoCloseable {
     /** Pasta de destino dos downloads, com fallback para {@code ~/Downloads/YouTube}. */
     public Path outputDirectory() {
         Optional<String> configured = settings().get(KEY_OUTPUT_DIRECTORY);
-        Path directory = configured
-                .filter(value -> !value.isBlank())
-                .map(value -> Path.of(value))
-                .orElseGet(() -> Path.of(System.getProperty("user.home"), "Downloads", "YouTube"));
+        Path directory = null;
+        if (configured.isPresent() && !configured.get().trim().isEmpty()) {
+            directory = Paths.get(configured.get());
+        }
+        if (directory == null) {
+            directory = Paths.get(System.getProperty("user.home"), "Downloads", "YouTube");
+        }
         try {
             Files.createDirectories(directory);
         } catch (Exception ex) {

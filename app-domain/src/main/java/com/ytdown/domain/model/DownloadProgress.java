@@ -2,30 +2,8 @@ package com.ytdown.domain.model;
 
 /**
  * Evento de progresso emitido durante o download.
- *
- * @param itemTitle   titulo do item em processamento (pode ser vazio)
- * @param itemIndex   posicao do item na playlist, comecando em 1 (0 = desconhecida)
- * @param itemCount   total de itens da playlist (0 = desconhecido)
- * @param percentage  percentual concluido do item atual (0..100, -1 = desconhecido)
- * @param downloadedBytes bytes ja baixados
- * @param totalBytes  tamanho total em bytes (0 = desconhecido)
- * @param speedBytesPerSecond velocidade atual
- * @param etaSeconds  tempo estimado restante em segundos (0 = desconhecido)
- * @param stage       fase atual do processamento
- * @param message     mensagem bruta/legivel para o log
  */
-public record DownloadProgress(
-        String itemTitle,
-        int itemIndex,
-        int itemCount,
-        double percentage,
-        long downloadedBytes,
-        long totalBytes,
-        double speedBytesPerSecond,
-        long etaSeconds,
-        Stage stage,
-        String message
-) {
+public final class DownloadProgress {
 
     /** Fases do download executadas pelo yt-dlp. */
     public enum Stage {
@@ -37,9 +15,37 @@ public record DownloadProgress(
         FAILED
     }
 
-    public DownloadProgress {
-        itemTitle = itemTitle == null ? "" : itemTitle;
-        message = message == null ? "" : message;
+    private final String itemTitle;
+    private final int itemIndex;
+    private final int itemCount;
+    private final double percentage;
+    private final long downloadedBytes;
+    private final long totalBytes;
+    private final double speedBytesPerSecond;
+    private final long etaSeconds;
+    private final Stage stage;
+    private final String message;
+
+    public DownloadProgress(String itemTitle,
+                            int itemIndex,
+                            int itemCount,
+                            double percentage,
+                            long downloadedBytes,
+                            long totalBytes,
+                            double speedBytesPerSecond,
+                            long etaSeconds,
+                            Stage stage,
+                            String message) {
+        this.itemTitle = itemTitle == null ? "" : itemTitle;
+        this.itemIndex = itemIndex;
+        this.itemCount = itemCount;
+        this.percentage = percentage;
+        this.downloadedBytes = downloadedBytes;
+        this.totalBytes = totalBytes;
+        this.speedBytesPerSecond = speedBytesPerSecond;
+        this.etaSeconds = etaSeconds;
+        this.stage = stage;
+        this.message = message == null ? "" : message;
     }
 
     public static DownloadProgress starting(String url) {
@@ -53,4 +59,15 @@ public record DownloadProgress(
     public boolean hasKnownPercentage() {
         return percentage >= 0;
     }
+
+    public String itemTitle() { return itemTitle; }
+    public int itemIndex() { return itemIndex; }
+    public int itemCount() { return itemCount; }
+    public double percentage() { return percentage; }
+    public long downloadedBytes() { return downloadedBytes; }
+    public long totalBytes() { return totalBytes; }
+    public double speedBytesPerSecond() { return speedBytesPerSecond; }
+    public long etaSeconds() { return etaSeconds; }
+    public Stage stage() { return stage; }
+    public String message() { return message; }
 }

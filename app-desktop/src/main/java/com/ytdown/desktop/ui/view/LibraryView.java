@@ -27,6 +27,8 @@ import javafx.stage.DirectoryChooser;
 
 import java.io.File;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -129,7 +131,7 @@ public final class LibraryView extends BorderPane {
     }
 
     private void playAll() {
-        List<MediaTrack> tracks = List.copyOf(filtered);
+        List<MediaTrack> tracks = Collections.unmodifiableList(new ArrayList<MediaTrack>(filtered));
         if (tracks.isEmpty()) {
             return;
         }
@@ -137,13 +139,13 @@ public final class LibraryView extends BorderPane {
     }
 
     private void playTrack(MediaTrack track) {
-        List<MediaTrack> tracks = List.copyOf(filtered);
+        List<MediaTrack> tracks = Collections.unmodifiableList(new ArrayList<MediaTrack>(filtered));
         int index = tracks.indexOf(track);
         playback.setQueue(tracks, Math.max(index, 0), "Biblioteca");
     }
 
     private void clearLibrary() {
-        List<MediaTrack> tracks = List.copyOf(context.library().tracks());
+        List<MediaTrack> tracks = Collections.unmodifiableList(new ArrayList<MediaTrack>(context.library().tracks()));
         if (tracks.isEmpty()) {
             info("A biblioteca ja esta vazia.");
             return;
@@ -153,7 +155,8 @@ public final class LibraryView extends BorderPane {
         confirm.setTitle("Excluir biblioteca");
         confirm.setHeaderText("Excluir todas as faixas da biblioteca?");
         confirm.setContentText(tracks.size() + " faixa(s) serao removidas da biblioteca. Os arquivos no disco nao serao apagados.");
-        if (confirm.showAndWait().filter(button -> button == javafx.scene.control.ButtonType.OK).isEmpty()) {
+        java.util.Optional<javafx.scene.control.ButtonType> answer = confirm.showAndWait();
+        if (!answer.isPresent() || answer.get() != javafx.scene.control.ButtonType.OK) {
             return;
         }
         for (MediaTrack track : tracks) {
@@ -176,7 +179,7 @@ public final class LibraryView extends BorderPane {
         }
         Path directory = selected.toPath();
         Background.run(
-                () -> context.library().importDirectories(List.of(directory)),
+                () -> context.library().importDirectories(Collections.singletonList(directory)),
                 count -> {
                     updateCount();
                     info(count == 1 ? "1 nova faixa importada." : count + " novas faixas importadas.");
@@ -193,7 +196,7 @@ public final class LibraryView extends BorderPane {
 
         MenuItem playNext = new MenuItem("Tocar em seguida");
         playNext.setOnAction(event -> {
-            playback.enqueue(List.of(track), track.title());
+            playback.enqueue(Collections.singletonList(track), track.title());
             info("Adicionada a fila: " + track.title());
         });
         menu.getItems().add(playNext);

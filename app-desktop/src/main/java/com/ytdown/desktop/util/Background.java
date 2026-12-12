@@ -16,7 +16,7 @@ public final class Background {
     }
 
     public static <T> void run(Callable<T> work, Consumer<T> onSuccess, Consumer<Throwable> onFailure) {
-        Task<T> task = new Task<>() {
+        Task<T> task = new Task<T>() {
             @Override
             protected T call() throws Exception {
                 return work.call();
@@ -36,7 +36,7 @@ public final class Background {
     }
 
     public static <T> Task<T> task(Callable<T> work) {
-        return new Task<>() {
+        return new Task<T>() {
             @Override
             protected T call() throws Exception {
                 return work.call();

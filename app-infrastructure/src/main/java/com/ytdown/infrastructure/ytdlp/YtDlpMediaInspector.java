@@ -15,6 +15,8 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -43,7 +45,7 @@ public final class YtDlpMediaInspector implements MediaInspector {
         if (isPlaylistUrl(target)) {
             return MediaInspection.ofPlaylist(inspectPlaylist(target));
         }
-        JsonNode root = fetchJson(List.of("--no-playlist"), target);
+        JsonNode root = fetchJson(Collections.singletonList("--no-playlist"), target);
         if (isPlaylistNode(root)) {
             return MediaInspection.ofPlaylist(toPlaylist(root));
         }
@@ -53,7 +55,7 @@ public final class YtDlpMediaInspector implements MediaInspector {
     @Override
     public PlaylistMetadata inspectPlaylist(String url) {
         String target = normalize(url);
-        JsonNode root = fetchJson(List.of(
+        JsonNode root = fetchJson(Arrays.asList(
                 "--yes-playlist",
                 "--flat-playlist",
                 "--playlist-end", String.valueOf(MAX_PLAYLIST_ITEMS)), target);
@@ -87,7 +89,7 @@ public final class YtDlpMediaInspector implements MediaInspector {
             throw new DownloadException(describeFailure(result));
         }
         String json = extractJson(result.stdout());
-        if (json.isBlank()) {
+        if (json.trim().isEmpty()) {
             throw new DownloadException("O yt-dlp nao retornou dados para esta URL.");
         }
         try {
@@ -111,7 +113,7 @@ public final class YtDlpMediaInspector implements MediaInspector {
 
     private static String describeFailure(CommandRunner.Result result) {
         String detail = result.combined();
-        if (detail.isBlank()) {
+        if (detail.trim().isEmpty()) {
             return "Falha ao ler a URL (codigo " + result.exitCode() + ").";
         }
         return detail.length() > 400 ? detail.substring(0, 400) + "..." : detail;
@@ -171,14 +173,14 @@ public final class YtDlpMediaInspector implements MediaInspector {
 
     private static String thumbnailOf(JsonNode node, String id) {
         String direct = node.path("thumbnail").asText("");
-        if (!direct.isBlank()) {
+        if (!direct.trim().isEmpty()) {
             return direct;
         }
         JsonNode thumbnails = node.path("thumbnails");
         if (thumbnails.isArray() && !thumbnails.isEmpty()) {
             for (int i = thumbnails.size() - 1; i >= 0; i--) {
                 String url = thumbnails.get(i).path("url").asText("");
-                if (!url.isBlank()) {
+                if (!url.trim().isEmpty()) {
                     return url;
                 }
             }
@@ -219,7 +221,7 @@ public final class YtDlpMediaInspector implements MediaInspector {
 
     private static String firstNonBlank(String... values) {
         for (String value : values) {
-            if (value != null && !value.isBlank()) {
+            if (value != null && !value.trim().isEmpty()) {
                 return value.trim();
             }
         }

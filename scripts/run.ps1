@@ -1,42 +1,41 @@
-<#
-    run.ps1
-    Executa o aplicativo JavaFX usando o JDK 21 portatil (.tools/jdk21) e as
-    dependencias geradas pelo build Docker (app-desktop/target/lib).
-#>
-[CmdletBinding()]
-param(
-    [string]$ToolsDir
-)
+param([string]$ToolsDir)
 
-$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 
-$javaExe = Join-Path $root '.tools\jdk21\bin\java.exe'
-if (-not (Test-Path $javaExe)) {
-    Write-Host 'JDK 21 portatil nao encontrado. Execute primeiro: .\scripts\bootstrap.ps1' -ForegroundColor Red
-    exit 1
+$javaExe = $null
+if ($env:JAVA_HOME -and (Test-Path (Join-Path $env:JAVA_HOME "bin\java.exe"))) {
+    $javaExe = Join-Path $env:JAVA_HOME "bin\java.exe"
+} elseif (Test-Path "C:\Program Files\Java\jdk1.8.0_491\bin\java.exe") {
+    $javaExe = "C:\Program Files\Java\jdk1.8.0_491\bin\java.exe"
+} else {
+    $cmd = Get-Command java.exe -ErrorAction SilentlyContinue
+    if ($cmd) { $javaExe = $cmd.Source }
 }
+if (-not $javaExe) { throw "Java nao encontrado. Configure JAVA_HOME (Java 8+)." }
 
-$classes = Join-Path $root 'app-desktop\target\classes'
-$libDir  = Join-Path $root 'app-desktop\target\lib'
+if (-not $ToolsDir) { $ToolsDir = Join-Path $root ".tools\bin" }
+
+$classes = Join-Path $root "app-desktop\target\classes"
+$libDir  = Join-Path $root "app-desktop\target\lib"
+
 if (-not (Test-Path $classes)) {
-    Write-Host 'Build nao encontrado. Execute primeiro: .\scripts\build.ps1' -ForegroundColor Red
+    Write-Host "==> Projeto nao compilado. Rode .\scripts\build.ps1 antes." -ForegroundColor Red
     exit 1
 }
 
-if (-not $ToolsDir) { $ToolsDir = Join-Path $root '.tools\bin' }
-if (-not (Test-Path (Join-Path $ToolsDir 'yt-dlp.exe'))) {
+if (-not (Test-Path (Join-Path $ToolsDir "yt-dlp.exe"))) {
     Write-Host "Aviso: yt-dlp.exe nao encontrado em $ToolsDir. Rode .\scripts\bootstrap.ps1" -ForegroundColor Yellow
 }
 
 $classpath = "$classes;$libDir\*"
 
-Write-Host '==> Iniciando YouTube Downloader' -ForegroundColor Cyan
+Write-Host "==> Iniciando YouTube Downloader" -ForegroundColor Cyan
 & $javaExe `
-    '-Dfile.encoding=UTF-8' `
+    "-Dfile.encoding=UTF-8" `
     "-Dytdown.tools.dir=$ToolsDir" `
     "-Dytdown.data.dir=$root\.data" `
-    '-cp' $classpath `
-    'com.ytdown.desktop.Launcher'
+    -cp $classpath `
+    com.ytdown.desktop.Launcher
 
 exit $LASTEXITCODE

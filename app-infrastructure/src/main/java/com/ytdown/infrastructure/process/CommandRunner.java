@@ -1,24 +1,31 @@
 package com.ytdown.infrastructure.process;
 
-import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStreamReader;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Executa um processo externo capturando stdout e stderr separadamente,
- * com timeout. Usado para comandos curtos como a inspecao de metadados.
+ * Executa um comando externo e captura stdout/stderr.
  */
 public final class CommandRunner {
 
     private CommandRunner() {
     }
 
-    public record Result(int exitCode, String stdout, String stderr) {
+    public static final class Result {
+        private final int exitCode;
+        private final String stdout;
+        private final String stderr;
+
+        public Result(int exitCode, String stdout, String stderr) {
+            this.exitCode = exitCode;
+            this.stdout = stdout;
+            this.stderr = stderr;
+        }
 
         public boolean isSuccess() {
             return exitCode == 0;
@@ -26,45 +33,65 @@ public final class CommandRunner {
 
         public String combined() {
             StringBuilder text = new StringBuilder(stdout == null ? "" : stdout);
-            if (stderr != null && !stderr.isBlank()) {
-                if (!text.isEmpty()) {
+            if (stderr != null && !stderr.trim().isEmpty()) {
+                if (text.length() > 0) {
                     text.append(System.lineSeparator());
                 }
                 text.append(stderr);
             }
             return text.toString().trim();
         }
+
+        public int exitCode() { return exitCode; }
+        public String stdout() { return stdout; }
+        public String stderr() { return stderr; }
     }
 
     public static Result run(List<String> command, Duration timeout) throws IOException, InterruptedException {
         Process process = new ProcessBuilder(command).start();
 
-        CompletableFuture<String> stdout = readAsync(process.getInputStream());
-        CompletableFuture<String> stderr = readAsync(process.getErrorStream());
+        ByteArrayOutputStream stdoutBuffer = new ByteArrayOutputStream();
+        ByteArrayOutputStream stderrBuffer = new ByteArrayOutputStream();
+
+        Thread stdoutThread = drain(process.getInputStream(), stdoutBuffer);
+        Thread stderrThread = drain(process.getErrorStream(), stderrBuffer);
+        stdoutThread.start();
+        stderrThread.start();
 
         boolean finished = process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS);
         if (!finished) {
             process.destroyForcibly();
-            process.waitFor(5, TimeUnit.SECONDS);
-            return new Result(-1, stdout.join(), "Tempo limite excedido ao executar: " + command.get(0));
+            stdoutThread.join();
+            stderrThread.join();
+            return new Result(-1, toString(stdoutBuffer), "Tempo limite excedido ao executar o comando.");
         }
 
-        return new Result(process.exitValue(), stdout.join(), stderr.join());
+        stdoutThread.join();
+        stderrThread.join();
+        return new Result(process.exitValue(), toString(stdoutBuffer), toString(stderrBuffer));
     }
 
-    private static CompletableFuture<String> readAsync(java.io.InputStream stream) {
-        return CompletableFuture.supplyAsync(() -> {
-            StringBuilder buffer = new StringBuilder();
-            try (BufferedReader reader = new BufferedReader(
-                    new InputStreamReader(stream, StandardCharsets.UTF_8))) {
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    buffer.append(line).append('\n');
+    private static Thread drain(InputStream input, ByteArrayOutputStream output) {
+        Thread thread = new Thread(() -> {
+            byte[] buffer = new byte[8192];
+            try (InputStream stream = input) {
+                int read;
+                while ((read = stream.read(buffer)) != -1) {
+                    synchronized (output) {
+                        output.write(buffer, 0, read);
+                    }
                 }
             } catch (IOException ignored) {
-                // o processo foi encerrado; o conteudo lido ate aqui permanece valido
+                // Se a captura falhar, o codigo de saida ainda sera reportado.
             }
-            return buffer.toString();
         });
+        thread.setDaemon(true);
+        return thread;
+    }
+
+    private static String toString(ByteArrayOutputStream buffer) {
+        synchronized (buffer) {
+            return new String(buffer.toByteArray(), StandardCharsets.UTF_8);
+        }
     }
 }

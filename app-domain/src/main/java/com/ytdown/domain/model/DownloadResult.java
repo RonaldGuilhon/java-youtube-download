@@ -1,43 +1,47 @@
 package com.ytdown.domain.model;
 
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Optional;
 
 /**
  * Resultado do download de um item.
- *
- * @param videoId      identificador do video (pode ser vazio)
- * @param title        titulo do item
- * @param mediaType    tipo de midia gerado
- * @param filePath     arquivo gerado (nulo em caso de falha)
- * @param artworkPath  capa gerada ao lado do arquivo (nulo quando nao aplicavel)
- * @param duration     duracao conhecida (ZERO quando desconhecida)
- * @param success      true quando o arquivo foi gerado
- * @param errorMessage detalhe do erro quando {@code success == false}
  */
-public record DownloadResult(
-        String videoId,
-        String title,
-        MediaType mediaType,
-        Path filePath,
-        Path artworkPath,
-        java.time.Duration duration,
-        boolean success,
-        String errorMessage
-) {
+public final class DownloadResult {
 
-    public DownloadResult {
-        title = title == null || title.isBlank() ? "Sem titulo" : title;
-        duration = duration == null ? java.time.Duration.ZERO : duration;
-        errorMessage = errorMessage == null ? "" : errorMessage;
+    private final String videoId;
+    private final String title;
+    private final MediaType mediaType;
+    private final Path filePath;
+    private final Path artworkPath;
+    private final Duration duration;
+    private final boolean success;
+    private final String errorMessage;
+
+    public DownloadResult(String videoId,
+                          String title,
+                          MediaType mediaType,
+                          Path filePath,
+                          Path artworkPath,
+                          Duration duration,
+                          boolean success,
+                          String errorMessage) {
+        this.videoId = videoId;
+        this.title = title == null || title.trim().isEmpty() ? "Sem titulo" : title;
+        this.mediaType = mediaType;
+        this.filePath = filePath;
+        this.artworkPath = artworkPath;
+        this.duration = duration == null ? Duration.ZERO : duration;
+        this.success = success;
+        this.errorMessage = errorMessage == null ? "" : errorMessage;
     }
 
     public static DownloadResult success(String videoId, String title, MediaType mediaType, Path filePath) {
-        return new DownloadResult(videoId, title, mediaType, filePath, null, java.time.Duration.ZERO, true, "");
+        return new DownloadResult(videoId, title, mediaType, filePath, null, Duration.ZERO, true, "");
     }
 
     public static DownloadResult failure(String title, MediaType mediaType, String errorMessage) {
-        return new DownloadResult("", title, mediaType, null, null, java.time.Duration.ZERO, false, errorMessage);
+        return new DownloadResult("", title, mediaType, null, null, Duration.ZERO, false, errorMessage);
     }
 
     public Optional<Path> file() {
@@ -48,7 +52,16 @@ public record DownloadResult(
         return new DownloadResult(videoId, title, mediaType, filePath, artwork, duration, success, errorMessage);
     }
 
-    public DownloadResult withDuration(java.time.Duration value) {
+    public DownloadResult withDuration(Duration value) {
         return new DownloadResult(videoId, title, mediaType, filePath, artworkPath, value, success, errorMessage);
     }
+
+    public String videoId() { return videoId; }
+    public String title() { return title; }
+    public MediaType mediaType() { return mediaType; }
+    public Path filePath() { return filePath; }
+    public Path artworkPath() { return artworkPath; }
+    public Duration duration() { return duration; }
+    public boolean success() { return success; }
+    public String errorMessage() { return errorMessage; }
 }

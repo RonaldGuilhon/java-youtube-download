@@ -10,6 +10,7 @@ import org.slf4j.LoggerFactory;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
@@ -31,40 +32,13 @@ public final class SqliteLibraryRepository implements LibraryRepository, Setting
 
     private static final Logger log = LoggerFactory.getLogger(SqliteLibraryRepository.class);
 
-    private static final String CREATE_TRACKS = """
-            CREATE TABLE IF NOT EXISTS tracks (
-                id               INTEGER PRIMARY KEY AUTOINCREMENT,
-                title            TEXT    NOT NULL,
-                artist           TEXT    NOT NULL DEFAULT 'Desconhecido',
-                file_path        TEXT    NOT NULL UNIQUE,
-                artwork_path     TEXT,
-                duration_seconds INTEGER NOT NULL DEFAULT 0,
-                media_type       TEXT    NOT NULL,
-                added_at         TEXT    NOT NULL
-            )""";
+    private static final String CREATE_TRACKS = "CREATE TABLE IF NOT EXISTS tracks ( id               INTEGER PRIMARY KEY AUTOINCREMENT, title            TEXT    NOT NULL, artist           TEXT    NOT NULL DEFAULT 'Desconhecido', file_path        TEXT    NOT NULL UNIQUE, artwork_path     TEXT, duration_seconds INTEGER NOT NULL DEFAULT 0, media_type       TEXT    NOT NULL, added_at         TEXT    NOT NULL )";
 
-    private static final String CREATE_PLAYLISTS = """
-            CREATE TABLE IF NOT EXISTS playlists (
-                id         INTEGER PRIMARY KEY AUTOINCREMENT,
-                name       TEXT    NOT NULL,
-                created_at TEXT    NOT NULL
-            )""";
+    private static final String CREATE_PLAYLISTS = "CREATE TABLE IF NOT EXISTS playlists ( id         INTEGER PRIMARY KEY AUTOINCREMENT, name       TEXT    NOT NULL, created_at TEXT    NOT NULL )";
 
-    private static final String CREATE_PLAYLIST_TRACKS = """
-            CREATE TABLE IF NOT EXISTS playlist_tracks (
-                playlist_id INTEGER NOT NULL,
-                track_id    INTEGER NOT NULL,
-                position    INTEGER NOT NULL,
-                PRIMARY KEY (playlist_id, track_id),
-                FOREIGN KEY (playlist_id) REFERENCES playlists (id) ON DELETE CASCADE,
-                FOREIGN KEY (track_id)    REFERENCES tracks (id)    ON DELETE CASCADE
-            )""";
+    private static final String CREATE_PLAYLIST_TRACKS = "CREATE TABLE IF NOT EXISTS playlist_tracks ( playlist_id INTEGER NOT NULL, track_id    INTEGER NOT NULL, position    INTEGER NOT NULL, PRIMARY KEY (playlist_id, track_id), FOREIGN KEY (playlist_id) REFERENCES playlists (id) ON DELETE CASCADE, FOREIGN KEY (track_id)    REFERENCES tracks (id)    ON DELETE CASCADE )";
 
-    private static final String CREATE_SETTINGS = """
-            CREATE TABLE IF NOT EXISTS settings (
-                key   TEXT PRIMARY KEY,
-                value TEXT NOT NULL
-            )""";
+    private static final String CREATE_SETTINGS = "CREATE TABLE IF NOT EXISTS settings ( key   TEXT PRIMARY KEY, value TEXT NOT NULL )";
 
     private final Connection connection;
 
@@ -102,10 +76,9 @@ public final class SqliteLibraryRepository implements LibraryRepository, Setting
             Optional<MediaTrack> existing = findTrackByPath(path);
             if (existing.isPresent()) {
                 MediaTrack current = existing.get();
-                try (PreparedStatement statement = connection.prepareStatement("""
-                        UPDATE tracks SET title = ?, artist = ?, artwork_path = ?, duration_seconds = ?,
-                                          media_type = ?
-                        WHERE id = ?""")) {
+                try (PreparedStatement statement = connection.prepareStatement(
+                    "UPDATE tracks SET title = ?, artist = ?, artwork_path = ?, duration_seconds = ?, " +
+                    "media_type = ? WHERE id = ?")) {
                     statement.setString(1, track.title());
                     statement.setString(2, track.artist());
                     statement.setString(3, track.artworkPath() == null ? null : track.artworkPath().toAbsolutePath().toString());
@@ -118,9 +91,9 @@ public final class SqliteLibraryRepository implements LibraryRepository, Setting
                         track.artworkPath(), track.duration(), track.mediaType(), current.addedAt());
             }
 
-            try (PreparedStatement statement = connection.prepareStatement("""
-                    INSERT INTO tracks (title, artist, file_path, artwork_path, duration_seconds, media_type, added_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?)""", Statement.RETURN_GENERATED_KEYS)) {
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "INSERT INTO tracks (title, artist, file_path, artwork_path, duration_seconds, media_type, added_at) " +
+                    "VALUES (?, ?, ?, ?, ?, ?, ?)", Statement.RETURN_GENERATED_KEYS)) {
                 statement.setString(1, track.title());
                 statement.setString(2, track.artist());
                 statement.setString(3, path);
@@ -143,9 +116,9 @@ public final class SqliteLibraryRepository implements LibraryRepository, Setting
     @Override
     public synchronized List<MediaTrack> findAllTracks() {
         List<MediaTrack> tracks = new ArrayList<>();
-        try (PreparedStatement statement = connection.prepareStatement("""
-                SELECT id, title, artist, file_path, artwork_path, duration_seconds, media_type, added_at
-                FROM tracks ORDER BY added_at DESC, title COLLATE NOCASE""");
+        try (PreparedStatement statement = connection.prepareStatement(
+                "SELECT id, title, artist, file_path, artwork_path, duration_seconds, media_type, added_at " +
+                "FROM tracks ORDER BY added_at DESC, title COLLATE NOCASE");
              ResultSet rows = statement.executeQuery()) {
             while (rows.next()) {
                 tracks.add(mapTrack(rows));
@@ -158,9 +131,9 @@ public final class SqliteLibraryRepository implements LibraryRepository, Setting
 
     @Override
     public synchronized Optional<MediaTrack> findTrackById(long id) {
-        try (PreparedStatement statement = connection.prepareStatement("""
-                SELECT id, title, artist, file_path, artwork_path, duration_seconds, media_type, added_at
-                FROM tracks WHERE id = ?""")) {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "SELECT id, title, artist, file_path, artwork_path, duration_seconds, media_type, added_at " +
+                "FROM tracks WHERE id = ?")) {
             statement.setLong(1, id);
             try (ResultSet rows = statement.executeQuery()) {
                 return rows.next() ? Optional.of(mapTrack(rows)) : Optional.empty();
@@ -172,9 +145,9 @@ public final class SqliteLibraryRepository implements LibraryRepository, Setting
 
     @Override
     public synchronized Optional<MediaTrack> findTrackByPath(String absolutePath) {
-        try (PreparedStatement statement = connection.prepareStatement("""
-                SELECT id, title, artist, file_path, artwork_path, duration_seconds, media_type, added_at
-                FROM tracks WHERE file_path = ?""")) {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "SELECT id, title, artist, file_path, artwork_path, duration_seconds, media_type, added_at " +
+                "FROM tracks WHERE file_path = ?")) {
             statement.setString(1, absolutePath);
             try (ResultSet rows = statement.executeQuery()) {
                 return rows.next() ? Optional.of(mapTrack(rows)) : Optional.empty();
@@ -264,9 +237,9 @@ public final class SqliteLibraryRepository implements LibraryRepository, Setting
 
     @Override
     public synchronized void addTrackToPlaylist(long playlistId, long trackId) {
-        try (PreparedStatement statement = connection.prepareStatement("""
-                INSERT OR IGNORE INTO playlist_tracks (playlist_id, track_id, position)
-                VALUES (?, ?, COALESCE((SELECT MAX(position) + 1 FROM playlist_tracks WHERE playlist_id = ?), 0))""")) {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "INSERT OR IGNORE INTO playlist_tracks (playlist_id, track_id, position) " +
+                "VALUES (?, ?, COALESCE((SELECT MAX(position) + 1 FROM playlist_tracks WHERE playlist_id = ?), 0))")) {
             statement.setLong(1, playlistId);
             statement.setLong(2, trackId);
             statement.setLong(3, playlistId);
@@ -291,13 +264,11 @@ public final class SqliteLibraryRepository implements LibraryRepository, Setting
     @Override
     public synchronized List<MediaTrack> findTracksByPlaylist(long playlistId) {
         List<MediaTrack> tracks = new ArrayList<>();
-        try (PreparedStatement statement = connection.prepareStatement("""
-                SELECT t.id, t.title, t.artist, t.file_path, t.artwork_path, t.duration_seconds,
-                       t.media_type, t.added_at
-                FROM tracks t
-                JOIN playlist_tracks pt ON pt.track_id = t.id
-                WHERE pt.playlist_id = ?
-                ORDER BY pt.position""")) {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "SELECT t.id, t.title, t.artist, t.file_path, t.artwork_path, t.duration_seconds, " +
+                "t.media_type, t.added_at " +
+                "FROM tracks t JOIN playlist_tracks pt ON pt.track_id = t.id " +
+                "WHERE pt.playlist_id = ? ORDER BY pt.position")) {
             statement.setLong(1, playlistId);
             try (ResultSet rows = statement.executeQuery()) {
                 while (rows.next()) {
@@ -327,9 +298,9 @@ public final class SqliteLibraryRepository implements LibraryRepository, Setting
 
     @Override
     public synchronized void put(String key, String value) {
-        try (PreparedStatement statement = connection.prepareStatement("""
-                INSERT INTO settings (key, value) VALUES (?, ?)
-                ON CONFLICT(key) DO UPDATE SET value = excluded.value""")) {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "INSERT INTO settings (key, value) VALUES (?, ?) " +
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value")) {
             statement.setString(1, key);
             statement.setString(2, value);
             statement.executeUpdate();
@@ -369,8 +340,8 @@ public final class SqliteLibraryRepository implements LibraryRepository, Setting
                 rows.getLong("id"),
                 rows.getString("title"),
                 rows.getString("artist"),
-                Path.of(rows.getString("file_path")),
-                artwork == null || artwork.isBlank() ? null : Path.of(artwork),
+                Paths.get(rows.getString("file_path")),
+                artwork == null || artwork.trim().isEmpty() ? null : Paths.get(artwork),
                 Duration.ofSeconds(rows.getLong("duration_seconds")),
                 parseMediaType(rows.getString("media_type")),
                 parseInstant(rows.getString("added_at")));

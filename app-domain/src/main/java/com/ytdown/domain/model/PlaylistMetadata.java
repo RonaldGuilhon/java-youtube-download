@@ -1,28 +1,32 @@
 package com.ytdown.domain.model;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
- * Metadados de uma playlist (ou de um video tratado como lista de um unico item).
- *
- * @param id       identificador da playlist
- * @param title    titulo
- * @param uploader canal/dono
- * @param items    itens da playlist (pode vir limitada pelo numero maximo configurado)
+ * Metadados de uma playlist.
  */
-public record PlaylistMetadata(String id, String title, String uploader, List<VideoMetadata> items) {
+public final class PlaylistMetadata {
 
-    public PlaylistMetadata {
-        title = title == null || title.isBlank() ? "Playlist sem titulo" : title.trim();
-        uploader = uploader == null || uploader.isBlank() ? "Desconhecido" : uploader.trim();
-        items = items == null ? List.of() : List.copyOf(items);
+    private final String id;
+    private final String title;
+    private final String uploader;
+    private final List<VideoMetadata> items;
+
+    public PlaylistMetadata(String id, String title, String uploader, List<VideoMetadata> items) {
+        this.id = id;
+        this.title = title == null || title.trim().isEmpty() ? "Playlist sem titulo" : title.trim();
+        this.uploader = uploader == null || uploader.trim().isEmpty() ? "Desconhecido" : uploader.trim();
+        this.items = items == null ? Collections.<VideoMetadata>emptyList()
+                : Collections.unmodifiableList(new ArrayList<VideoMetadata>(items));
     }
 
-    public int itemCount() {
-        return items.size();
-    }
+    public int itemCount() { return items.size(); }
+    public boolean isEmpty() { return items.isEmpty(); }
 
-    public boolean isEmpty() {
-        return items.isEmpty();
-    }
+    public String id() { return id; }
+    public String title() { return title; }
+    public String uploader() { return uploader; }
+    public List<VideoMetadata> items() { return items; }
 }

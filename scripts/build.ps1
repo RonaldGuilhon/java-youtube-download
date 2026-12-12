@@ -1,40 +1,44 @@
-<#
-    build.ps1
-    Compila o projeto usando Docker (JDK 21 + Maven) e publica o resultado em
-    app-desktop/target (classes + dependencias em app-desktop/target/lib).
-#>
-[CmdletBinding()]
-param(
-    [switch]$SkipTests
-)
+param([switch]$SkipTests)
 
-$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
-
 Push-Location $root
+
 try {
-    Write-Host '==> Compilando via Docker (maven 3.9 + temurin 21)' -ForegroundColor Cyan
+    $mvn = Get-Command mvn.cmd -ErrorAction SilentlyContinue
+    if (-not $mvn) { $mvn = Get-Command mvn -ErrorAction SilentlyContinue }
 
-    $mvnArgs = 'mvn -B clean package -Djavafx.classifier=win'
-    if ($SkipTests) { $mvnArgs += ' -DskipTests' }
-
-    docker compose build build
-    if ($LASTEXITCODE -ne 0) {
-        Write-Host '==> Falha ao construir a imagem Docker' -ForegroundColor Red
-        exit $LASTEXITCODE
+    if (-not $mvn) {
+        $netbeansMvn = "C:\Program Files\NetBeans-12.6\netbeans\java\maven\bin\mvn.cmd"
+        if (Test-Path $netbeansMvn) { $mvn = $netbeansMvn }
     }
+    if (-not $mvn) { throw "Maven nao encontrado no PATH." }
 
-    docker compose run --rm build sh -c "$mvnArgs"
+    $javaHome = $env:JAVA_HOME
+    if (-not $javaHome -and (Test-Path "C:\Program Files\Java\jdk1.8.0_491")) {
+        $javaHome = "C:\Program Files\Java\jdk1.8.0_491"
+    }
+    if ($javaHome) { $env:JAVA_HOME = $javaHome }
+
+    Write-Host "==> Compilando (Java 8 / Maven)" -ForegroundColor Cyan
+    if ($javaHome) { Write-Host "    JAVA_HOME=$javaHome" -ForegroundColor DarkGray }
+
+    $args = @("-Dfile.encoding=UTF-8", "clean", "package")
+    if ($SkipTests) { $args += "-DskipTests" }
+
+    & $mvn @args
     $exit = $LASTEXITCODE
-
     if ($exit -ne 0) {
         Write-Host "==> Falha no build (exit $exit)" -ForegroundColor Red
         exit $exit
     }
 
-    Write-Host ''
-    Write-Host '==> Build concluido' -ForegroundColor Green
-    Write-Host '    Execute: .\scripts\run.ps1' -ForegroundColor Green
+    $jar = Join-Path $root "app-desktop\target\ytdown-desktop.jar"
+    if (Test-Path $jar) {
+        Write-Host "==> Build concluido: $jar" -ForegroundColor Green
+    } else {
+        Write-Host "==> Build concluido." -ForegroundColor Green
+    }
 }
 finally {
     Pop-Location

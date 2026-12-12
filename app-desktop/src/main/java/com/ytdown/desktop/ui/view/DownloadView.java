@@ -43,9 +43,11 @@ import javafx.scene.layout.VBox;
 import javafx.stage.DirectoryChooser;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.time.Duration;
 
 /**
@@ -240,7 +242,7 @@ public final class DownloadView extends BorderPane {
         playlistItems.setVisible(false);
         playlistItems.setManaged(false);
         playlistItems.setPrefHeight(260);
-        playlistItems.setCellFactory(list -> new ListCell<>() {
+        playlistItems.setCellFactory(list -> new ListCell<PlaylistEntry>() {
             private final CheckBox checkBox = new CheckBox();
             {
                 checkBox.setOnAction(event -> {
@@ -442,7 +444,7 @@ public final class DownloadView extends BorderPane {
     }
 
     private void loadPreviewImage(String url) {
-        if (url == null || url.isBlank()) {
+        if (url == null || url.trim().isEmpty()) {
             previewImage.setImage(null);
             return;
         }
@@ -462,12 +464,12 @@ public final class DownloadView extends BorderPane {
                 .videoQuality(qualityBox.getValue())
                 .audioFormat(formatBox.getValue())
                 .audioBitrateKbps(bitrateBox.getValue() == null ? 192 : bitrateBox.getValue())
-                .outputDirectory(Path.of(outputField.getText()))
+                .outputDirectory(Paths.get(outputField.getText()))
                 .includeThumbnail(thumbnailCheck.isSelected())
                 .embedMetadata(metadataCheck.isSelected())
                 .downloadPlaylist(playlist && !selectedIndexes.isEmpty())
                 .playlistLimit(0)
-                .playlistItemIndexes(playlist ? selectedIndexes : List.of())
+                .playlistItemIndexes(playlist ? selectedIndexes : Collections.emptyList())
                 .build();
     }
 
@@ -501,7 +503,7 @@ public final class DownloadView extends BorderPane {
     }
 
     private void startDownload() {
-        if (urlField.getText() == null || urlField.getText().isBlank()) {
+        if (urlField.getText() == null || urlField.getText().trim().isEmpty()) {
             statusLabel.setText("Informe a URL antes de baixar.");
             return;
         }
@@ -569,13 +571,27 @@ public final class DownloadView extends BorderPane {
         String prefix = (progress.itemIndex() > 0 && total > 0)
                 ? "[" + progress.itemIndex() + "/" + total + "] " : "";
         switch (progress.stage()) {
-            case STARTING -> statusLabel.setText(prefix + (total > 1 ? "Iniciando item..." : "Iniciando..."));
-            case DOWNLOADING -> statusLabel.setText(prefix + "Baixando"
-                    + (progress.itemTitle().isBlank() ? "" : ": " + progress.itemTitle()));
-            case POST_PROCESSING -> statusLabel.setText(prefix + "Processando arquivo...");
-            case COMPLETED -> statusLabel.setText(prefix + "Concluido");
-            case SKIPPED -> statusLabel.setText(prefix + "Item ignorado");
-            case FAILED -> statusLabel.setText(prefix + "Falhou");
+            case STARTING:
+                statusLabel.setText(prefix + (total > 1 ? "Iniciando item..." : "Iniciando..."));
+                break;
+            case DOWNLOADING:
+                statusLabel.setText(prefix + "Baixando"
+                        + (progress.itemTitle().trim().isEmpty() ? "" : ": " + progress.itemTitle()));
+                break;
+            case POST_PROCESSING:
+                statusLabel.setText(prefix + "Processando arquivo...");
+                break;
+            case COMPLETED:
+                statusLabel.setText(prefix + "Concluido");
+                break;
+            case SKIPPED:
+                statusLabel.setText(prefix + "Item ignorado");
+                break;
+            case FAILED:
+                statusLabel.setText(prefix + "Falhou");
+                break;
+            default:
+                break;
         }
 
         StringBuilder detail = new StringBuilder();
@@ -602,7 +618,7 @@ public final class DownloadView extends BorderPane {
         }
         detailLabel.setText(detail.toString());
 
-        if (!progress.message().isBlank()) {
+        if (!progress.message().trim().isEmpty()) {
             appendLog(progress.message());
         }
     }
@@ -708,7 +724,7 @@ public final class DownloadView extends BorderPane {
     }
 
     private void appendLog(String line) {
-        if (line == null || line.isBlank()) {
+        if (line == null || line.trim().isEmpty()) {
             return;
         }
         logArea.appendText(line + System.lineSeparator());

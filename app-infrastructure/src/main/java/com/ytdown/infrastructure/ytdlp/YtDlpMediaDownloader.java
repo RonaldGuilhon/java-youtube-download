@@ -21,6 +21,8 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -41,7 +43,7 @@ public final class YtDlpMediaDownloader implements MediaDownloader {
     /** Identificador do video no final do nome do arquivo: {@code Titulo [dQw4w9WgXcQ].mp4}. */
     private static final Pattern ID_PATTERN = Pattern.compile("\\[([A-Za-z0-9_-]{6,})\\]");
 
-    private static final List<String> IMAGE_EXTENSIONS = List.of("jpg", "jpeg", "png", "webp");
+    private static final List<String> IMAGE_EXTENSIONS = Arrays.asList("jpg", "jpeg", "png", "webp");
 
     private static final int MAX_FALLBACK_SCAN = 500;
 
@@ -92,7 +94,7 @@ public final class YtDlpMediaDownloader implements MediaDownloader {
             throw new DownloadException("Falha ao executar o yt-dlp: " + ex.getMessage(), ex);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
-            return List.of(DownloadResult.failure("", request.mediaType(), "Download interrompido."));
+            return Collections.singletonList(DownloadResult.failure("", request.mediaType(), "Download interrompido."));
         } finally {
             busy = false;
             runningProcess.set(null);
@@ -107,7 +109,7 @@ public final class YtDlpMediaDownloader implements MediaDownloader {
         if (exitCode != 0 && results.isEmpty()) {
             String error = "O yt-dlp terminou com codigo " + exitCode + ". Consulte o log para detalhes.";
             progress.onProgress(DownloadProgress.message(DownloadProgress.Stage.FAILED, error));
-            return List.of(DownloadResult.failure("", request.mediaType(), error));
+            return Collections.singletonList(DownloadResult.failure("", request.mediaType(), error));
         }
         progress.onProgress(DownloadProgress.message(DownloadProgress.Stage.COMPLETED,
                 "Concluido: " + results.size() + " arquivo(s) em " + outputDirectory));
@@ -211,21 +213,30 @@ public final class YtDlpMediaDownloader implements MediaDownloader {
     // ------------------------------------------------------------- leitura ----
 
     private void handleLine(String line, Set<Path> destinations, ProgressListener listener) {
-        if (YtDlpOutputParser.isProgressLine(line)) {
-            YtDlpOutputParser.parseProgress(line).ifPresent(data -> listener.onProgress(new DownloadProgress(
+        java.util.Optional<YtDlpOutputParser.ProgressData> progressData = YtDlpOutputParser.parseProgress(line);
+        if (progressData.isPresent()) {
+            YtDlpOutputParser.ProgressData data = progressData.get();
+            listener.onProgress(new DownloadProgress(
                     "", 0, 0, data.percentage(), data.downloadedBytes(), data.totalBytes(),
                     data.speedBytesPerSecond(), data.etaSeconds(),
-                    DownloadProgress.Stage.DOWNLOADING, "")));
+                    DownloadProgress.Stage.DOWNLOADING, ""));
             return;
         }
 
-        YtDlpOutputParser.parseItemIndex(line).ifPresent(index -> listener.onProgress(new DownloadProgress(
-                "", index[0], index[1], -1, 0, 0, 0, 0,
-                DownloadProgress.Stage.STARTING, "Item " + index[0] + " de " + index[1])));
+        java.util.Optional<int[]> item = YtDlpOutputParser.parseItemIndex(line);
+        if (item.isPresent()) {
+            int[] index = item.get();
+            listener.onProgress(new DownloadProgress(
+                    "", index[0], index[1], -1, 0, 0, 0, 0,
+                    DownloadProgress.Stage.STARTING, "Item " + index[0] + " de " + index[1]));
+        }
 
-        YtDlpOutputParser.collectDestination(destinations, line);
+        java.util.Optional<Path> destination = YtDlpOutputParser.parseDestination(line);
+        if (destination.isPresent()) {
+            destinations.add(destination.get().toAbsolutePath().normalize());
+        }
 
-        if (YtDlpOutputParser.isPostProcessing(line)) {
+        if (YtDlpOutputParser.isPostProcessingLine(line)) {
             listener.onProgress(DownloadProgress.message(DownloadProgress.Stage.POST_PROCESSING, line));
             return;
         }

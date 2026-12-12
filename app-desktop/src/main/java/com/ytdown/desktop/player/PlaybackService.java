@@ -49,11 +49,9 @@ public final class PlaybackService {
         }
 
         public RepeatMode next() {
-            return switch (this) {
-                case OFF -> ALL;
-                case ALL -> ONE;
-                case ONE -> OFF;
-            };
+            if (this == OFF) return ALL;
+            if (this == ALL) return ONE;
+            return OFF;
         }
     }
 
@@ -112,7 +110,7 @@ public final class PlaybackService {
     }
 
     public List<MediaTrack> queue() {
-        return List.copyOf(queue);
+        return Collections.unmodifiableList(new ArrayList<MediaTrack>(queue));
     }
 
     public String queueLabel() {

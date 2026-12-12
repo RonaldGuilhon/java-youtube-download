@@ -14,6 +14,7 @@ import org.slf4j.LoggerFactory;
 
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 
@@ -81,7 +82,7 @@ public final class LibraryService {
         int imported = 0;
         for (MediaTrack candidate : scanner.scan(directories)) {
             String path = candidate.filePath().toAbsolutePath().toString();
-            if (repository.findTrackByPath(path).isEmpty()) {
+            if (!repository.findTrackByPath(path).isPresent()) {
                 repository.saveTrack(candidate);
                 imported++;
             }
@@ -134,7 +135,7 @@ public final class LibraryService {
 
     public List<MediaTrack> tracksOf(Playlist playlist) {
         if (playlist == null || !playlist.isPersisted()) {
-            return List.of();
+            return Collections.emptyList();
         }
         return repository.findTracksByPlaylist(playlist.id());
     }
@@ -162,9 +163,9 @@ public final class LibraryService {
     }
 
     public void close() {
-        if (repository instanceof AutoCloseable closeable) {
+        if (repository instanceof AutoCloseable) {
             try {
-                closeable.close();
+                ((AutoCloseable) repository).close();
             } catch (Exception ex) {
                 log.warn("Falha ao fechar o repositorio: {}", ex.getMessage());
             }
