@@ -1,0 +1,10 @@
+target/
+.tools/
+.data/
+.git/
+.gitignore
+.idea/
+.vscode/
+*.iml
+*.log
+downloads/

@@ -1,0 +1,232 @@
+package com.ytdown.desktop.ui.view;
+
+import com.ytdown.desktop.AppContext;
+import com.ytdown.desktop.player.PlaybackService;
+import com.ytdown.desktop.ui.Icons;
+import com.ytdown.desktop.ui.component.TrackCell;
+import com.ytdown.desktop.util.Background;
+import com.ytdown.domain.model.MediaTrack;
+import com.ytdown.domain.model.Playlist;
+import javafx.collections.transformation.FilteredList;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
+import javafx.scene.control.ContextMenu;
+import javafx.scene.control.Label;
+import javafx.scene.control.ListView;
+import javafx.scene.control.Menu;
+import javafx.scene.control.MenuItem;
+import javafx.scene.control.TextField;
+import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
+import javafx.stage.DirectoryChooser;
+
+import java.io.File;
+import java.nio.file.Path;
+import java.util.List;
+
+/**
+ * Aba da biblioteca local: lista as faixas baixadas/importadas, com busca,
+ * importacao de pastas, remocao e envio para playlists.
+ */
+public final class LibraryView extends BorderPane {
+
+    private final AppContext context;
+    private final PlaybackService playback;
+    private final FilteredList<MediaTrack> filtered;
+    private final ListView<MediaTrack> listView = new ListView<>();
+    private final TextField searchField = new TextField();
+    private final Label countLabel = new Label();
+
+    public LibraryView(AppContext context) {
+        this.context = context;
+        this.playback = context.player();
+        this.filtered = new FilteredList<>(context.library().tracks(), track -> true);
+
+        getStyleClass().add("page");
+        setTop(buildHeader());
+        setCenter(buildList());
+        context.library().tracks().addListener((javafx.collections.ListChangeListener<MediaTrack>) change -> updateCount());
+        updateCount();
+    }
+
+    private Region buildHeader() {
+        Label title = new Label("Biblioteca");
+        title.getStyleClass().add("page-title");
+        countLabel.getStyleClass().add("page-subtitle");
+        VBox titles = new VBox(2, title, countLabel);
+
+        searchField.setPromptText("Buscar por titulo ou artista");
+        searchField.getStyleClass().add("search-field");
+        searchField.setPrefWidth(260);
+        searchField.textProperty().addListener((obs, old, now) -> applyFilter(now));
+
+        Button importButton = new Button("Importar pasta");
+        importButton.setGraphic(Icons.of(Icons.FOLDER, 16, "button-icon"));
+        importButton.getStyleClass().add("ghost-button");
+        importButton.setOnAction(event -> importDirectory());
+
+        Button playAllButton = new Button("Reproduzir tudo");
+        playAllButton.setGraphic(Icons.of(Icons.PLAY, 14, "button-icon"));
+        playAllButton.getStyleClass().add("primary-button");
+        playAllButton.setOnAction(event -> playAll());
+
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+
+        HBox tools = new HBox(10, searchField, spacer, importButton, playAllButton);
+        tools.setAlignment(Pos.CENTER_LEFT);
+
+        VBox header = new VBox(14, titles, tools);
+        header.setPadding(new Insets(24, 24, 12, 24));
+        return header;
+    }
+
+    private Region buildList() {
+        listView.setItems(filtered);
+        listView.getStyleClass().add("track-list");
+        listView.setPlaceholder(new Label("Nenhuma faixa na biblioteca. Baixe um video ou importe uma pasta."));
+        listView.setCellFactory(view -> {
+            TrackCell cell = new TrackCell(playback, true, true, this::playTrack);
+            cell.setContextMenuFactory(this::buildContextMenu);
+            return cell;
+        });
+
+        VBox wrapper = new VBox(listView);
+        VBox.setVgrow(listView, Priority.ALWAYS);
+        wrapper.setPadding(new Insets(0, 16, 16, 16));
+        return wrapper;
+    }
+
+    private void applyFilter(String term) {
+        String query = term == null ? "" : term.trim().toLowerCase();
+        if (query.isEmpty()) {
+            filtered.setPredicate(track -> true);
+        } else {
+            filtered.setPredicate(track -> track.title().toLowerCase().contains(query)
+                    || track.artist().toLowerCase().contains(query));
+        }
+        updateCount();
+    }
+
+    private void updateCount() {
+        int total = context.library().tracks().size();
+        int shown = filtered.size();
+        String text = total == 1 ? "1 faixa" : total + " faixas";
+        if (shown != total) {
+            text += " (" + shown + " exibidas)";
+        }
+        countLabel.setText(text);
+    }
+
+    private void playAll() {
+        List<MediaTrack> tracks = List.copyOf(filtered);
+        if (tracks.isEmpty()) {
+            return;
+        }
+        playback.setQueue(tracks, 0, "Biblioteca");
+    }
+
+    private void playTrack(MediaTrack track) {
+        List<MediaTrack> tracks = List.copyOf(filtered);
+        int index = tracks.indexOf(track);
+        playback.setQueue(tracks, Math.max(index, 0), "Biblioteca");
+    }
+
+    private void importDirectory() {
+        DirectoryChooser chooser = new DirectoryChooser();
+        chooser.setTitle("Escolha uma pasta com arquivos de midia");
+        Path initial = context.outputDirectory();
+        if (java.nio.file.Files.isDirectory(initial)) {
+            chooser.setInitialDirectory(initial.toFile());
+        }
+        File selected = chooser.showDialog(getScene() == null ? null : getScene().getWindow());
+        if (selected == null) {
+            return;
+        }
+        Path directory = selected.toPath();
+        Background.run(
+                () -> context.library().importDirectories(List.of(directory)),
+                count -> {
+                    updateCount();
+                    info(count == 1 ? "1 nova faixa importada." : count + " novas faixas importadas.");
+                },
+                error -> error("Falha ao importar: " + error.getMessage()));
+    }
+
+    private ContextMenu buildContextMenu(MediaTrack track) {
+        ContextMenu menu = new ContextMenu();
+
+        MenuItem play = new MenuItem("Reproduzir agora");
+        play.setOnAction(event -> playTrack(track));
+        menu.getItems().add(play);
+
+        MenuItem playNext = new MenuItem("Tocar em seguida");
+        playNext.setOnAction(event -> {
+            playback.enqueue(List.of(track), track.title());
+            info("Adicionada a fila: " + track.title());
+        });
+        menu.getItems().add(playNext);
+
+        Menu addTo = new Menu("Adicionar a playlist");
+        List<Playlist> playlists = context.library().playlists();
+        if (playlists.isEmpty()) {
+            MenuItem none = new MenuItem("Nenhuma playlist criada");
+            none.setDisable(true);
+            addTo.getItems().add(none);
+        } else {
+            for (Playlist playlist : playlists) {
+                MenuItem item = new MenuItem(playlist.name());
+                item.setOnAction(event -> {
+                    context.library().addToPlaylist(playlist, track);
+                    info("Adicionada a playlist " + playlist.name());
+                });
+                addTo.getItems().add(item);
+            }
+        }
+        menu.getItems().add(addTo);
+
+        MenuItem reveal = new MenuItem("Abrir pasta do arquivo");
+        reveal.setOnAction(event -> reveal(track));
+        menu.getItems().add(reveal);
+
+        MenuItem remove = new MenuItem("Remover da biblioteca");
+        remove.setOnAction(event -> {
+            context.library().removeTrack(track);
+            updateCount();
+        });
+        menu.getItems().add(remove);
+
+        return menu;
+    }
+
+    private void reveal(MediaTrack track) {
+        Path parent = track.filePath() == null ? null : track.filePath().getParent();
+        if (parent == null) {
+            return;
+        }
+        try {
+            java.awt.Desktop.getDesktop().open(parent.toFile());
+        } catch (Exception ex) {
+            info("Nao foi possivel abrir a pasta: " + parent);
+        }
+    }
+
+    private void info(String message) {
+        Alert alert = new Alert(Alert.AlertType.INFORMATION, message);
+        alert.initOwner(getScene() == null ? null : getScene().getWindow());
+        alert.setHeaderText(null);
+        alert.show();
+    }
+
+    private void error(String message) {
+        Alert alert = new Alert(Alert.AlertType.ERROR, message);
+        alert.initOwner(getScene() == null ? null : getScene().getWindow());
+        alert.setHeaderText("Algo deu errado");
+        alert.show();
+    }
+}

@@ -1,0 +1,27 @@
+# Build
+target/
+!.mvn/wrapper/maven-wrapper.jar
+
+# Ferramentas portateis baixadas por scripts/bootstrap.ps1
+.tools/
+
+# Banco de dados local (SQLite) e downloads
+.data/
+downloads/
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.settings/
+.project
+.classpath
+
+# Logs e temporarios
+*.log
+*.tmp
+*.bak
+hs_err_pid*
+replay_pid*
