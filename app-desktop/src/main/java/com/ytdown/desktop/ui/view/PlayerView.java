@@ -4,6 +4,7 @@ import com.ytdown.desktop.AppContext;
 import com.ytdown.desktop.player.PlaybackService;
 import com.ytdown.desktop.ui.ArtworkView;
 import com.ytdown.desktop.ui.Icons;
+import com.ytdown.desktop.ui.Navigation;
 import com.ytdown.desktop.ui.component.TrackCell;
 import com.ytdown.desktop.util.TimeTextProxy;
 import com.ytdown.domain.model.MediaTrack;
@@ -11,6 +12,7 @@ import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
@@ -24,6 +26,8 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.util.Duration;
 
+import java.util.function.Consumer;
+
 /**
  * Aba do player, inspirada no Spotify: capa grande, controles centrais,
  * modo aleatorio, repeticao e a fila de reproducao ao lado.
@@ -31,6 +35,7 @@ import javafx.util.Duration;
 public final class PlayerView extends BorderPane {
 
     private final PlaybackService playback;
+    private final Consumer<Navigation> navigator;
 
     private final ArtworkView artwork = new ArtworkView(260, 16);
     private final Label titleLabel = new Label("Nada tocando");
@@ -51,12 +56,17 @@ public final class PlayerView extends BorderPane {
     private final Label currentTimeLabel = new Label("0:00");
     private final Label totalTimeLabel = new Label("0:00");
     private final Slider volumeSlider = new Slider(0, 1, 0.8);
+    private final Button muteButton = new Button();
+    private final Region volumeIcon = Icons.of(Icons.VOLUME, 16, "transport-icon");
+    private final Region volumeMuteIcon = Icons.of(Icons.VOLUME_MUTE, 16, "transport-icon");
+    private final Tooltip progressTooltip = new Tooltip();
 
     private final ObservableList<MediaTrack> queueItems = FXCollections.observableArrayList();
     private final ListView<MediaTrack> queueView = new ListView<>(queueItems);
 
-    public PlayerView(AppContext context) {
+    public PlayerView(AppContext context, Consumer<Navigation> navigator) {
         this.playback = context.player();
+        this.navigator = navigator;
         getStyleClass().add("page");
         setCenter(buildHero());
         setRight(buildQueue());
@@ -82,14 +92,21 @@ public final class PlayerView extends BorderPane {
         progressSlider.getStyleClass().add("progress-slider");
         progressSlider.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(progressSlider, Priority.ALWAYS);
+        Tooltip.install(progressSlider, progressTooltip);
         currentTimeLabel.getStyleClass().add("time-label");
         totalTimeLabel.getStyleClass().add("time-label");
         HBox progressRow = new HBox(10, currentTimeLabel, progressSlider, totalTimeLabel);
         progressRow.setAlignment(Pos.CENTER);
 
+        volumeIcon.setVisible(true);
+        volumeMuteIcon.setVisible(false);
+        muteButton.setGraphic(new StackPane(volumeIcon, volumeMuteIcon));
+        muteButton.getStyleClass().add("volume-button");
+        muteButton.setTooltip(new Tooltip("Ativar/desativar som"));
+
         volumeSlider.getStyleClass().add("volume-slider");
         volumeSlider.setPrefWidth(160);
-        HBox volumeRow = new HBox(10, Icons.of(Icons.VOLUME, 16, "transport-icon"), volumeSlider);
+        HBox volumeRow = new HBox(8, muteButton, volumeSlider);
         volumeRow.setAlignment(Pos.CENTER_LEFT);
 
         VBox info = new VBox(10, titleLabel, artistLabel, queueLabel, transport, progressRow, volumeRow);
@@ -131,7 +148,7 @@ public final class PlayerView extends BorderPane {
         header.getStyleClass().add("section-title");
 
         queueView.getStyleClass().add("track-list");
-        queueView.setPlaceholder(new Label("A fila esta vazia. Escolha uma faixa na biblioteca."));
+        queueView.setPlaceholder(queueEmptyState());
         queueView.setPrefWidth(360);
         queueView.setMinWidth(300);
         queueView.setCellFactory(view -> {
@@ -166,6 +183,7 @@ public final class PlayerView extends BorderPane {
                 updateTimes(playback.currentTimeProperty().get(), now));
 
         progressSlider.valueProperty().addListener((obs, old, now) -> {
+            progressTooltip.setText(TimeTextProxy.formatSeconds(now.doubleValue() * totalSeconds()));
             if (progressSlider.isValueChanging() || progressSlider.isPressed()) {
                 playback.seekTo(now.doubleValue());
             }
@@ -179,12 +197,48 @@ public final class PlayerView extends BorderPane {
         volumeSlider.setValue(playback.volumeProperty().get());
         volumeSlider.valueProperty().addListener((obs, old, now) -> playback.setVolume(now.doubleValue()));
 
+        muteButton.setOnAction(event -> playback.toggleMute());
+        playback.mutedProperty().addListener((obs, old, now) -> refreshMute(now));
+        refreshMute(playback.mutedProperty().get());
+
         refreshTrack(playback.currentTrackProperty().get());
         refreshPlayIcon(playback.playingProperty().get());
         refreshShuffle(playback.shuffleProperty().get());
         refreshRepeat(playback.repeatModeProperty().get());
         updateTimes(playback.currentTimeProperty().get(), playback.totalTimeProperty().get());
         refreshQueue();
+    }
+
+    private double totalSeconds() {
+        Duration total = playback.totalTimeProperty().get();
+        return total == null ? 0 : total.toSeconds();
+    }
+
+    private void refreshMute(boolean muted) {
+        volumeIcon.setVisible(!muted);
+        volumeMuteIcon.setVisible(muted);
+    }
+
+    private Region queueEmptyState() {
+        Region icon = Icons.of(Icons.QUEUE, 32, "empty-icon");
+        Label title = new Label("A fila esta vazia");
+        title.getStyleClass().add("empty-title");
+        Label subtitle = new Label("Escolha uma faixa na biblioteca para comecar a ouvir.");
+        subtitle.getStyleClass().add("empty-subtitle");
+        subtitle.setWrapText(true);
+        subtitle.setMaxWidth(240);
+        Button action = new Button("Ir para a Biblioteca");
+        action.setGraphic(Icons.of(Icons.LIBRARY, 16, "button-icon"));
+        action.getStyleClass().add("primary-button");
+        action.setOnAction(event -> {
+            if (navigator != null) {
+                navigator.accept(Navigation.LIBRARY);
+            }
+        });
+        VBox box = new VBox(12, icon, title, subtitle, action);
+        box.setAlignment(Pos.CENTER);
+        box.getStyleClass().add("empty-state");
+        return box;
     }
 
     /** Recarrega a fila a partir do servico de reproducao. */

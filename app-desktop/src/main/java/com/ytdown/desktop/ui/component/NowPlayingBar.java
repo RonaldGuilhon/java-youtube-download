@@ -46,6 +46,10 @@ public final class NowPlayingBar extends BorderPane {
     private final Label totalTimeLabel = new Label("0:00");
 
     private final Slider volumeSlider = new Slider(0, 1, 0.8);
+    private final Button muteButton = new Button();
+    private final Region volumeIcon = Icons.of(Icons.VOLUME, 16, "transport-icon");
+    private final Region volumeMuteIcon = Icons.of(Icons.VOLUME_MUTE, 16, "transport-icon");
+    private final Tooltip progressTooltip = new Tooltip();
 
     public NowPlayingBar(PlaybackService playback) {
         this.playback = playback;
@@ -99,6 +103,7 @@ public final class NowPlayingBar extends BorderPane {
         progressSlider.getStyleClass().add("progress-slider");
         HBox.setHgrow(progressSlider, Priority.ALWAYS);
         progressSlider.setMaxWidth(Double.MAX_VALUE);
+        Tooltip.install(progressSlider, progressTooltip);
         currentTimeLabel.getStyleClass().add("time-label");
         totalTimeLabel.getStyleClass().add("time-label");
 
@@ -116,9 +121,15 @@ public final class NowPlayingBar extends BorderPane {
     }
 
     private void buildRight() {
+        volumeIcon.setVisible(true);
+        volumeMuteIcon.setVisible(false);
+        muteButton.setGraphic(new StackPane(volumeIcon, volumeMuteIcon));
+        muteButton.getStyleClass().add("volume-button");
+        muteButton.setTooltip(new Tooltip("Ativar/desativar som"));
+
         volumeSlider.getStyleClass().add("volume-slider");
         volumeSlider.setPrefWidth(110);
-        HBox right = new HBox(8, Icons.of(Icons.VOLUME, 16, "transport-icon"), volumeSlider);
+        HBox right = new HBox(8, muteButton, volumeSlider);
         right.setAlignment(Pos.CENTER_RIGHT);
         right.setMinWidth(160);
         setRight(right);
@@ -142,6 +153,7 @@ public final class NowPlayingBar extends BorderPane {
         updateTime(playback.currentTimeProperty().get(), playback.totalTimeProperty().get());
 
         progressSlider.valueProperty().addListener((obs, old, now) -> {
+            progressTooltip.setText(TimeTextProxy.formatSeconds(now.doubleValue() * totalSeconds()));
             if (progressSlider.isValueChanging() || progressSlider.isPressed()) {
                 playback.seekTo(now.doubleValue());
             }
@@ -154,12 +166,29 @@ public final class NowPlayingBar extends BorderPane {
 
         volumeSlider.setValue(playback.volumeProperty().get());
         volumeSlider.valueProperty().addListener((obs, old, now) -> playback.setVolume(now.doubleValue()));
+        muteButton.setOnAction(event -> playback.toggleMute());
+        playback.mutedProperty().addListener((obs, old, now) -> refreshMute(now));
+        refreshMute(playback.mutedProperty().get());
 
         playback.shuffleProperty().addListener((obs, old, now) -> refreshShuffle(now));
         refreshShuffle(playback.shuffleProperty().get());
 
         playback.repeatModeProperty().addListener((obs, old, now) -> refreshRepeat(now));
         refreshRepeat(playback.repeatModeProperty().get());
+    }
+
+    private double totalSeconds() {
+        Duration total = playback.totalTimeProperty().get();
+        return total == null ? 0 : total.toSeconds();
+    }
+
+    private void refreshMute(boolean muted) {
+        volumeIcon.setVisible(!muted);
+        volumeMuteIcon.setVisible(muted);
+        muteButton.getStyleClass().remove("active");
+        if (muted) {
+            muteButton.getStyleClass().add("active");
+        }
     }
 
     private void refreshTrack(MediaTrack track) {

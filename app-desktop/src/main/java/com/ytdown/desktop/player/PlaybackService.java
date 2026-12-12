@@ -63,6 +63,7 @@ public final class PlaybackService {
     private final ObjectProperty<Duration> currentTime = new SimpleObjectProperty<>(Duration.ZERO);
     private final ObjectProperty<Duration> totalTime = new SimpleObjectProperty<>(Duration.ZERO);
     private final DoubleProperty volume = new SimpleDoubleProperty(0.8);
+    private final BooleanProperty muted = new SimpleBooleanProperty(false);
     private final BooleanProperty shuffle = new SimpleBooleanProperty(false);
     private final ObjectProperty<RepeatMode> repeatMode = new SimpleObjectProperty<>(RepeatMode.OFF);
     private final ReadOnlyObjectWrapper<String> lastError = new ReadOnlyObjectWrapper<>("");
@@ -95,6 +96,10 @@ public final class PlaybackService {
 
     public DoubleProperty volumeProperty() {
         return volume;
+    }
+
+    public BooleanProperty mutedProperty() {
+        return muted;
     }
 
     public BooleanProperty shuffleProperty() {
@@ -188,7 +193,7 @@ public final class PlaybackService {
         try {
             Media media = new Media(track.filePath().toUri().toString());
             MediaPlayer created = new MediaPlayer(media);
-            created.setVolume(volume.get());
+            created.setVolume(muted.get() ? 0 : volume.get());
             created.setOnReady(() -> {
                 totalTime.set(created.getTotalDuration());
                 created.play();
@@ -325,9 +330,44 @@ public final class PlaybackService {
     public void setVolume(double value) {
         double clamped = Math.max(0, Math.min(value, 1));
         volume.set(clamped);
-        if (player != null) {
-            player.setVolume(clamped);
+        if (clamped > 0) {
+            muted.set(false);
         }
+        applyVolume();
+    }
+
+    /** Ativa/desativa o mudo preservando o volume configurado. */
+    public void setMuted(boolean value) {
+        muted.set(value);
+        applyVolume();
+    }
+
+    public void toggleMute() {
+        setMuted(!muted.get());
+    }
+
+    private void applyVolume() {
+        if (player != null) {
+            player.setVolume(muted.get() ? 0 : volume.get());
+        }
+    }
+
+    /** Avanca/retrocede a faixa atual em alguns segundos. */
+    public void skip(double seconds) {
+        if (player == null || player.getCurrentTime() == null) {
+            return;
+        }
+        Duration total = player.getTotalDuration();
+        if (total == null || total.equals(Duration.ZERO)) {
+            return;
+        }
+        Duration target = player.getCurrentTime().add(Duration.seconds(seconds));
+        if (target.lessThan(Duration.ZERO)) {
+            target = Duration.ZERO;
+        } else if (target.greaterThan(total)) {
+            target = total;
+        }
+        player.seek(target);
     }
 
     public void setShuffle(boolean enabled) {

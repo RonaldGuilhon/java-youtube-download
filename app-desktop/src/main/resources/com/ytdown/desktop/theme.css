@@ -615,3 +615,96 @@
     -fx-background-radius: 6;
     -fx-font-size: 11px;
 }
+
+/* ----------------------------------------------------------------- toasts ---- */
+.toast {
+    -fx-background-color: #2b2b2b;
+    -fx-background-radius: 10;
+    -fx-border-radius: 10;
+    -fx-border-color: #3a3a3a;
+    -fx-border-width: 1;
+    -fx-cursor: hand;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.55), 18, 0, 0, 6);
+}
+
+.toast-text {
+    -fx-text-fill: #f2f2f2;
+    -fx-font-size: 13px;
+}
+
+.toast-icon {
+    -fx-background-color: #b3b3b3;
+}
+
+.toast-info {
+    -fx-border-color: rgba(250, 204, 21, 0.55);
+}
+
+.toast-info .toast-icon {
+    -fx-background-color: #FACC15;
+}
+
+.toast-success {
+    -fx-border-color: rgba(29, 185, 84, 0.55);
+}
+
+.toast-success .toast-icon {
+    -fx-background-color: #1DB954;
+}
+
+.toast-error {
+    -fx-border-color: rgba(241, 94, 108, 0.55);
+}
+
+.toast-error .toast-icon {
+    -fx-background-color: #f15e6c;
+}
+
+/* ------------------------------------------------------- feedback de acao ---- */
+.button-spinner {
+    -fx-progress-color: #111111;
+}
+
+.volume-button {
+    -fx-background-color: transparent;
+    -fx-background-radius: 50%;
+    -fx-padding: 6;
+    -fx-cursor: hand;
+}
+
+.volume-button:hover {
+    -fx-background-color: #3A3A3A;
+}
+
+.volume-button.active .transport-icon {
+    -fx-background-color: #FACC15;
+}
+
+.track-indicator {
+    -fx-background-radius: 50%;
+}
+
+.track-indicator:hover {
+    -fx-background-color: #3A3A3A;
+}
+
+/* ------------------------------------------------------------ empty states --- */
+.empty-state {
+    -fx-padding: 40;
+}
+
+.empty-title {
+    -fx-text-fill: #ffffff;
+    -fx-font-size: 18px;
+    -fx-font-weight: bold;
+}
+
+.empty-subtitle {
+    -fx-text-fill: #b3b3b3;
+    -fx-font-size: 13px;
+    -fx-text-alignment: center;
+}
+
+.empty-icon {
+    -fx-background-color: #4a4a4a;
+}

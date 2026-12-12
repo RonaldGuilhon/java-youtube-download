@@ -3,6 +3,7 @@ package com.ytdown.desktop.ui.view;
 import com.ytdown.desktop.AppContext;
 import com.ytdown.desktop.player.PlaybackService;
 import com.ytdown.desktop.ui.Icons;
+import com.ytdown.desktop.ui.component.Toaster;
 import com.ytdown.desktop.ui.component.TrackCell;
 import com.ytdown.domain.model.MediaTrack;
 import com.ytdown.domain.model.Playlist;
@@ -196,6 +197,7 @@ public final class PlaylistsView extends BorderPane {
         result.map(String::trim).filter(name -> !name.isEmpty()).ifPresent(name -> {
             Playlist created = context.library().createPlaylist(name);
             playlistList.getSelectionModel().select(created);
+            Toaster.success("Playlist \"" + name + "\" criada.");
         });
     }
 
@@ -213,6 +215,7 @@ public final class PlaylistsView extends BorderPane {
             context.library().renamePlaylist(new Playlist(selected.id(), name,
                     selected.createdAt(), selected.trackIds()));
             showPlaylist(playlistList.getSelectionModel().getSelectedItem());
+            Toaster.success("Playlist renomeada para \"" + name + "\".");
         });
     }
 
@@ -223,6 +226,7 @@ public final class PlaylistsView extends BorderPane {
         }
         context.library().deletePlaylist(selected);
         showPlaylist(null);
+        Toaster.info("Playlist \"" + selected.name() + "\" excluida.");
     }
 
     private void addTracks() {
@@ -238,6 +242,8 @@ public final class PlaylistsView extends BorderPane {
             context.library().addToPlaylist(selected, track);
         }
         showPlaylist(playlistList.getSelectionModel().getSelectedItem());
+        Toaster.success(chosen.size() == 1 ? "1 faixa adicionada."
+                : chosen.size() + " faixas adicionadas.");
     }
 
     private List<MediaTrack> chooseTracks(Playlist target) {

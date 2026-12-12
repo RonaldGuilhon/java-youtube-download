@@ -7,6 +7,7 @@ import com.ytdown.desktop.util.TimeTextProxy;
 import com.ytdown.domain.model.MediaTrack;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.Cursor;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
@@ -40,6 +41,7 @@ public final class TrackCell extends ListCell<MediaTrack> {
     private final HBox row = new HBox(12);
 
     private Function<MediaTrack, ContextMenu> contextMenuFactory;
+    private boolean hovered;
 
     public TrackCell(PlaybackService playback,
                      boolean showArtwork,
@@ -53,6 +55,7 @@ public final class TrackCell extends ListCell<MediaTrack> {
         getStyleClass().add("track-cell");
         artwork = showArtwork ? new ArtworkView(44, 8) : null;
 
+        indicator.getStyleClass().add("track-indicator");
         indicator.setMinSize(20, 20);
         indicator.setPrefSize(20, 20);
         indicator.setMaxSize(20, 20);
@@ -60,6 +63,11 @@ public final class TrackCell extends ListCell<MediaTrack> {
         indexLabel.setAlignment(Pos.CENTER);
         indicator.getChildren().addAll(indexLabel);
         indicatorPlay.setVisible(false);
+        indicator.setOnMouseClicked(event -> {
+            if (getItem() != null && onActivate != null) {
+                onActivate.accept(getItem());
+            }
+        });
 
         titleLabel.getStyleClass().add("track-title");
         artistLabel.getStyleClass().add("track-artist");
@@ -83,6 +91,14 @@ public final class TrackCell extends ListCell<MediaTrack> {
             if (event.getClickCount() == 2 && getItem() != null && onActivate != null) {
                 onActivate.accept(getItem());
             }
+        });
+        setOnMouseEntered(event -> {
+            hovered = true;
+            refreshIndicator();
+        });
+        setOnMouseExited(event -> {
+            hovered = false;
+            refreshIndicator();
         });
 
         if (playback != null) {
@@ -128,19 +144,27 @@ public final class TrackCell extends ListCell<MediaTrack> {
         if (!showPosition) {
             return;
         }
+        if (getItem() == null) {
+            indicator.getChildren().clear();
+            indicator.setCursor(Cursor.DEFAULT);
+            return;
+        }
         MediaTrack current = playback == null ? null : playback.currentTrackProperty().get();
-        boolean isCurrent = current != null && getItem() != null
-                && current.filePath().equals(getItem().filePath());
-        indicator.getChildren().remove(indicatorPlay);
-        indicator.getChildren().remove(indexLabel);
-        if (isCurrent) {
-            indicator.getChildren().add(indicatorPlay);
+        boolean isCurrent = current != null && current.filePath().equals(getItem().filePath());
+        boolean showPlay = hovered || isCurrent;
+
+        indicator.getChildren().clear();
+        if (showPlay) {
             indicatorPlay.setVisible(true);
-            getStyleClass().remove("track-cell-active");
-            getStyleClass().add("track-cell-active");
+            indicator.getChildren().add(indicatorPlay);
+            indicator.setCursor(Cursor.HAND);
         } else {
             indicator.getChildren().add(indexLabel);
-            getStyleClass().remove("track-cell-active");
+            indicator.setCursor(Cursor.DEFAULT);
+        }
+        getStyleClass().remove("track-cell-active");
+        if (isCurrent) {
+            getStyleClass().add("track-cell-active");
         }
     }
 }

@@ -1,8 +1,10 @@
 package com.ytdown.desktop;
 
+import com.ytdown.desktop.player.PlaybackService;
 import com.ytdown.desktop.ui.Icons;
 import com.ytdown.desktop.ui.Navigation;
 import com.ytdown.desktop.ui.component.NowPlayingBar;
+import com.ytdown.desktop.ui.component.Toaster;
 import com.ytdown.desktop.ui.view.DownloadView;
 import com.ytdown.desktop.ui.view.LibraryView;
 import com.ytdown.desktop.ui.view.PlayerView;
@@ -10,9 +12,17 @@ import com.ytdown.desktop.ui.view.PlaylistsView;
 import javafx.application.Application;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.ComboBoxBase;
 import javafx.scene.control.Label;
+import javafx.scene.control.Slider;
+import javafx.scene.control.TextInputControl;
+import javafx.scene.input.Dragboard;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.input.TransferMode;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -47,10 +57,10 @@ public final class YtDownloadApp extends Application {
         context = AppContext.bootstrap();
 
         downloadView = new DownloadView(context);
-        playerView = new PlayerView(context);
+        playerView = new PlayerView(context, this::select);
         views.put(Navigation.DOWNLOAD, downloadView);
         views.put(Navigation.PLAYER, playerView);
-        views.put(Navigation.LIBRARY, new LibraryView(context));
+        views.put(Navigation.LIBRARY, new LibraryView(context, this::select));
         views.put(Navigation.PLAYLISTS, new PlaylistsView(context));
 
         contentArea.getStyleClass().add("content-area");
@@ -61,11 +71,15 @@ public final class YtDownloadApp extends Application {
         root.setCenter(contentArea);
         root.setBottom(new NowPlayingBar(context.player()));
 
-        Scene scene = new Scene(root, 1200, 780);
+        StackPane shell = new StackPane(root, Toaster.createLayer());
+
+        Scene scene = new Scene(shell, 1200, 780);
         String css = cssLocation();
         if (css != null) {
             scene.getStylesheets().add(css);
         }
+        installShortcuts(scene);
+        installDragAndDrop(scene);
 
         stage.setTitle("YouTube Downloader");
         stage.setMinWidth(1000);
@@ -77,9 +91,119 @@ public final class YtDownloadApp extends Application {
 
         if (!context.toolsReady()) {
             downloadView.warn("yt-dlp nao encontrado. Execute scripts\\bootstrap.ps1 para instalar as ferramentas.");
+        } else {
+            Toaster.info("Cole ou arraste um link do YouTube para comecar.");
         }
         log.info("Janela iniciada. {}", context.infrastructure().tools().diagnostic());
     }
+
+    // ------------------------------------------------------------- atalhos ----
+
+    private void installShortcuts(Scene scene) {
+        scene.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
+            if (event.isControlDown()) {
+                if (event.getCode() == KeyCode.ENTER) {
+                    select(Navigation.DOWNLOAD);
+                    downloadView.startDownload();
+                    event.consume();
+                    return;
+                }
+                if (event.getCode().isDigitKey()) {
+                    Navigation target = navigationAt(event.getCode().getName());
+                    if (target != null) {
+                        select(target);
+                        event.consume();
+                    }
+                    return;
+                }
+            }
+            if (isEditableFocus(scene.getFocusOwner())) {
+                return;
+            }
+            PlaybackService player = context.player();
+            switch (event.getCode()) {
+                case SPACE:
+                    player.togglePlayPause();
+                    event.consume();
+                    break;
+                case LEFT:
+                    player.skip(-5);
+                    event.consume();
+                    break;
+                case RIGHT:
+                    player.skip(5);
+                    event.consume();
+                    break;
+                case UP:
+                    player.setVolume(player.volumeProperty().get() + 0.05);
+                    event.consume();
+                    break;
+                case DOWN:
+                    player.setVolume(player.volumeProperty().get() - 0.05);
+                    event.consume();
+                    break;
+                default:
+                    break;
+            }
+        });
+    }
+
+    private Navigation navigationAt(String digit) {
+        int value;
+        try {
+            value = Integer.parseInt(digit);
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+        Navigation[] items = Navigation.values();
+        int index = value - 1;
+        return index >= 0 && index < items.length ? items[index] : null;
+    }
+
+    /** Evita capturar teclas quando o foco esta em um campo que as utiliza. */
+    private static boolean isEditableFocus(Node node) {
+        return node instanceof TextInputControl
+                || node instanceof Slider
+                || node instanceof ComboBoxBase;
+    }
+
+    // --------------------------------------------------------- arrastar-soltar ----
+
+    private void installDragAndDrop(Scene scene) {
+        scene.setOnDragOver(event -> {
+            if (looksLikeLink(event.getDragboard())) {
+                event.acceptTransferModes(TransferMode.COPY);
+            }
+            event.consume();
+        });
+        scene.setOnDragDropped(event -> {
+            String url = extractLink(event.getDragboard());
+            boolean success = false;
+            if (url != null) {
+                select(Navigation.DOWNLOAD);
+                downloadView.setUrlAndAnalyze(url);
+                success = true;
+            }
+            event.setDropCompleted(success);
+            event.consume();
+        });
+    }
+
+    private static boolean looksLikeLink(Dragboard board) {
+        return board.hasUrl() || (board.hasString() && board.getString() != null
+                && board.getString().startsWith("http"));
+    }
+
+    private static String extractLink(Dragboard board) {
+        String url = board.hasUrl() ? board.getUrl() : board.getString();
+        if (url == null) {
+            return null;
+        }
+        url = url.trim();
+        return url.startsWith("http") ? url : null;
+    }
+
+    // ------------------------------------------------------------- navegacao ----
 
     private Region buildSidebar() {
         Label logo = new Label("YT Download");

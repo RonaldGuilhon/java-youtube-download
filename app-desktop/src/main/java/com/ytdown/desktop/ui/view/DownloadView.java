@@ -2,6 +2,7 @@ package com.ytdown.desktop.ui.view;
 
 import com.ytdown.desktop.AppContext;
 import com.ytdown.desktop.ui.Icons;
+import com.ytdown.desktop.ui.component.Toaster;
 import com.ytdown.desktop.util.Background;
 import com.ytdown.desktop.util.TimeTextProxy;
 import com.ytdown.domain.model.AudioFormat;
@@ -27,14 +28,17 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.ProgressBar;
+import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Spinner;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
+import javafx.scene.control.Tooltip;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
+import javafx.scene.input.Clipboard;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -61,6 +65,9 @@ public final class DownloadView extends BorderPane {
     private final TextField urlField = new TextField();
     private final Button analyzeButton = new Button("Analisar");
     private final Button clearButton = new Button();
+    private final Button pasteButton = new Button("Colar");
+    private final Region analyzeIcon = Icons.of(Icons.SEARCH, 16, "button-icon");
+    private final ProgressIndicator analyzeSpinner = new ProgressIndicator();
 
     private final ToggleGroup mediaGroup = new ToggleGroup();
     private final ToggleButton videoToggle = new ToggleButton("Video");
@@ -105,6 +112,10 @@ public final class DownloadView extends BorderPane {
     public DownloadView(AppContext context) {
         this.context = context;
         getStyleClass().add("page");
+        analyzeSpinner.setPrefSize(16, 16);
+        analyzeSpinner.setMinSize(16, 16);
+        analyzeSpinner.setMaxSize(16, 16);
+        analyzeSpinner.getStyleClass().add("button-spinner");
         setTop(buildHeader());
         setCenter(buildBody());
         wire();
@@ -127,17 +138,28 @@ public final class DownloadView extends BorderPane {
         urlField.setPromptText("https://www.youtube.com/watch?v=...  ou  .../playlist?list=...");
         urlField.getStyleClass().add("url-field");
         HBox.setHgrow(urlField, Priority.ALWAYS);
-        analyzeButton.setGraphic(Icons.of(Icons.SEARCH, 16, "button-icon"));
+
+        pasteButton.setGraphic(Icons.of(Icons.PASTE, 16, "button-icon"));
+        pasteButton.getStyleClass().add("ghost-button");
+        pasteButton.setTooltip(new Tooltip("Colar um link copiado"));
+        pasteButton.setOnAction(event -> pasteFromClipboard());
+
+        analyzeButton.setGraphic(analyzeIcon);
         analyzeButton.getStyleClass().add("primary-button");
+
         clearButton.setGraphic(Icons.of(Icons.TRASH, 16, "button-icon"));
         clearButton.getStyleClass().add("ghost-button");
+        clearButton.setTooltip(new Tooltip("Limpar a analise atual"));
         clearButton.setOnAction(event -> reset());
 
-        HBox urlRow = new HBox(10, urlField, analyzeButton, clearButton);
+        HBox urlRow = new HBox(10, urlField, pasteButton, analyzeButton, clearButton);
         urlRow.setAlignment(Pos.CENTER);
 
+        Label hint = new Label("Cole o link com o botao Colar, arraste-o para a janela ou pressione Enter para analisar.");
+        hint.getStyleClass().add("detail-line");
+
         VBox content = new VBox(18,
-                urlRow,
+                new VBox(6, urlRow, hint),
                 buildOptionsCard(),
                 buildOutputCard(),
                 buildActionCard(),
@@ -387,20 +409,48 @@ public final class DownloadView extends BorderPane {
         if (!context.toolsReady()) {
             statusLabel.setText("yt-dlp nao encontrado. Rode scripts\\bootstrap.ps1.");
             appendLog("yt-dlp nao encontrado no PATH nem em .tools.");
+            Toaster.error("yt-dlp nao encontrado. Rode scripts\\bootstrap.ps1 para instalar as ferramentas.");
             return;
         }
         setBusyState(true, "Analisando...");
+        setAnalyzing(true);
         Background.run(
                 () -> context.infrastructure().inspector().inspect(url),
                 this::showInspection,
                 error -> {
                     setBusyState(false, "Falha ao analisar a URL.");
+                    setAnalyzing(false);
                     appendLog("Erro: " + error.getMessage());
+                    Toaster.error("Nao foi possivel analisar a URL.");
                 });
+    }
+
+    private void setAnalyzing(boolean analyzing) {
+        analyzeButton.setGraphic(analyzing ? analyzeSpinner : analyzeIcon);
+    }
+
+    /** Cola o link da area de transferencia e ja o analisa. */
+    private void pasteFromClipboard() {
+        String text = Clipboard.getSystemClipboard().getString();
+        if (text == null || text.trim().isEmpty()) {
+            statusLabel.setText("A area de transferencia esta vazia.");
+            return;
+        }
+        setUrlAndAnalyze(text.trim());
+    }
+
+    /** Define a URL e dispara a analise (usado pelo botao Colar e pelo arrastar-soltar). */
+    public void setUrlAndAnalyze(String url) {
+        if (url == null || url.trim().isEmpty()) {
+            return;
+        }
+        urlField.setText(url.trim());
+        analyze();
     }
 
     private void showInspection(MediaInspection result) {
         inspection.set(result);
+        setAnalyzing(false);
         setBusyState(false, "Pronto para baixar.");
         downloadButton.setDisable(false);
         progressBar.setProgress(0);
@@ -502,7 +552,7 @@ public final class DownloadView extends BorderPane {
         }
     }
 
-    private void startDownload() {
+    public void startDownload() {
         if (urlField.getText() == null || urlField.getText().trim().isEmpty()) {
             statusLabel.setText("Informe a URL antes de baixar.");
             return;
@@ -530,6 +580,7 @@ public final class DownloadView extends BorderPane {
                     appendLog("Erro: " + error.getMessage());
                     cancelButton.setDisable(true);
                     downloadButton.setDisable(inspection.get() == null);
+                    Toaster.error("Falha no download. Veja os detalhes no log.");
                 });
     }
 
@@ -666,6 +717,14 @@ public final class DownloadView extends BorderPane {
         statusLabel.setText(ok + " concluido(s), " + failed + " falha(s), " + ignored + " nao baixado(s)/ignorados. "
                 + ok + " faixa(s) adicionada(s) a biblioteca.");
         detailLabel.setText(ok + " de " + total + " itens processados (100%)");
+
+        if (failed == 0 && ok > 0) {
+            Toaster.success(ok + " faixa(s) adicionada(s) a biblioteca.");
+        } else if (ok == 0 && failed > 0) {
+            Toaster.error("Nenhuma faixa foi baixada. Veja os detalhes no log.");
+        } else if (ok > 0) {
+            Toaster.info(ok + " baixada(s), " + failed + " com falha.");
+        }
     }
 
     private String artistFor(DownloadResult result) {
@@ -734,6 +793,7 @@ public final class DownloadView extends BorderPane {
     public void warn(String message) {
         statusLabel.setText(message);
         appendLog(message);
+        Toaster.error(message);
     }
 
     private static final class PlaylistEntry {
