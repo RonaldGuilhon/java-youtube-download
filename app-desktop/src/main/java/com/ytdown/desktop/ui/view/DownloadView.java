@@ -12,6 +12,7 @@ import com.ytdown.domain.model.DownloadResult;
 import com.ytdown.domain.model.MediaInspection;
 import com.ytdown.domain.model.MediaType;
 import com.ytdown.domain.model.VideoMetadata;
+import com.ytdown.domain.model.Playlist;
 import com.ytdown.domain.model.VideoQuality;
 import javafx.application.Platform;
 import javafx.beans.property.BooleanProperty;
@@ -108,6 +109,10 @@ public final class DownloadView extends BorderPane {
     private int plannedTotal;
     private int completedItems;
     private int currentItemIndex;
+    private int failedItems;
+    private java.util.Set<Integer> completedItemIndexes = new java.util.HashSet<Integer>();
+    private java.util.Set<Integer> failedItemIndexes = new java.util.HashSet<Integer>();
+    private Playlist targetPlaylist;
 
     public DownloadView(AppContext context) {
         this.context = context;
@@ -266,7 +271,24 @@ public final class DownloadView extends BorderPane {
         playlistItems.setPrefHeight(260);
         playlistItems.setCellFactory(list -> new ListCell<PlaylistEntry>() {
             private final CheckBox checkBox = new CheckBox();
+            private final Label indexLabel = new Label();
+            private final Label titleLabel = new Label();
+            private final Label statusLabel = new Label();
+            private final Label durationLabel = new Label();
+            private final HBox row = new HBox(10);
+            private javafx.beans.property.StringProperty boundStatus;
+
             {
+                indexLabel.getStyleClass().add("playlist-item-index");
+                indexLabel.setMinWidth(32);
+                titleLabel.getStyleClass().add("playlist-item-title");
+                statusLabel.getStyleClass().add("playlist-item-status");
+                durationLabel.getStyleClass().add("playlist-item-duration");
+                HBox.setHgrow(titleLabel, Priority.ALWAYS);
+                titleLabel.setMaxWidth(Double.MAX_VALUE);
+                row.setAlignment(Pos.CENTER_LEFT);
+                row.getChildren().addAll(checkBox, indexLabel, titleLabel, statusLabel, durationLabel);
+
                 checkBox.setOnAction(event -> {
                     PlaylistEntry item = getItem();
                     if (item != null) {
@@ -279,6 +301,10 @@ public final class DownloadView extends BorderPane {
             @Override
             protected void updateItem(PlaylistEntry item, boolean empty) {
                 super.updateItem(item, empty);
+                if (boundStatus != null) {
+                    statusLabel.textProperty().unbind();
+                    boundStatus = null;
+                }
                 if (empty || item == null) {
                     setText(null);
                     setGraphic(null);
@@ -286,11 +312,21 @@ public final class DownloadView extends BorderPane {
                 }
                 checkBox.setSelected(item.selectedProperty().get());
                 VideoMetadata video = item.video();
-                String text = item.index() + ". " + video.title()
-                        + (video.duration().isZero() ? "" : "  (" + video.formattedDuration() + ")");
-                checkBox.setText(text);
+                indexLabel.setText(String.valueOf(item.index()));
+                titleLabel.setText(video.title());
+                durationLabel.setText(video.duration().isZero() ? "" : video.formattedDuration());
+                boundStatus = item.statusProperty();
+                statusLabel.textProperty().bind(boundStatus);
+                boolean showStatus = boundStatus.get() != null && !boundStatus.get().trim().isEmpty();
+                statusLabel.setVisible(showStatus);
+                statusLabel.setManaged(showStatus);
+                boundStatus.addListener((obs, o, n) -> {
+                    boolean show = n != null && !n.trim().isEmpty();
+                    statusLabel.setVisible(show);
+                    statusLabel.setManaged(show);
+                });
                 setText(null);
-                setGraphic(checkBox);
+                setGraphic(row);
             }
         });
 
@@ -463,7 +499,11 @@ public final class DownloadView extends BorderPane {
             List<PlaylistEntry> entries = new ArrayList<>();
             int index = 1;
             for (VideoMetadata item : result.playlist().items()) {
-                entries.add(new PlaylistEntry(index++, item, true));
+                PlaylistEntry entry = new PlaylistEntry(index++, item, true);
+                if (isAlreadyDownloaded(item)) {
+                    entry.statusProperty().set("OK");
+                }
+                entries.add(entry);
             }
             playlistItems.setItems(FXCollections.observableArrayList(entries));
             setVisibleManaged(playlistItems, true);
@@ -514,13 +554,41 @@ public final class DownloadView extends BorderPane {
                 .videoQuality(qualityBox.getValue())
                 .audioFormat(formatBox.getValue())
                 .audioBitrateKbps(bitrateBox.getValue() == null ? 192 : bitrateBox.getValue())
-                .outputDirectory(Paths.get(outputField.getText()))
+                .outputDirectory(resolveDownloadOutputDirectory())
                 .includeThumbnail(thumbnailCheck.isSelected())
                 .embedMetadata(metadataCheck.isSelected())
                 .downloadPlaylist(playlist && !selectedIndexes.isEmpty())
                 .playlistLimit(0)
                 .playlistItemIndexes(playlist ? selectedIndexes : Collections.emptyList())
                 .build();
+    }
+
+    private Path resolveDownloadOutputDirectory() {
+        Path base = Paths.get(outputField.getText().trim());
+        MediaInspection current = inspection.get();
+        if (current == null || !current.isPlaylist()) {
+            return base;
+        }
+        return base.resolve(sanitizeFolderName(current.playlist().title()));
+    }
+
+    private static String sanitizeFolderName(String name) {
+        String value = name == null ? "" : name.trim();
+        value = value.replaceAll("[\\\\/:*?\"<>|]", "_");
+        value = value.replaceAll("\\p{Cntrl}", "").trim();
+        while (value.endsWith(".") || value.endsWith(" ")) {
+            value = value.substring(0, value.length() - 1).trim();
+        }
+        if (value.isEmpty()) {
+            value = "Playlist";
+        }
+        if (value.length() > 120) {
+            value = value.substring(0, 120).trim();
+        }
+        if (value.isEmpty()) {
+            value = "Playlist";
+        }
+        return value;
     }
 
     private List<Integer> selectedPlaylistIndexes() {
@@ -566,11 +634,15 @@ public final class DownloadView extends BorderPane {
         plannedTotal = plannedTotalForRequest(request);
         completedItems = 0;
         currentItemIndex = 0;
+        targetPlaylist = ensureTargetPlaylistForCurrentInspection();
+        if (targetPlaylist != null) {
+            appendLog("Playlist do app: " + targetPlaylist.name() + " (destino: " + request.outputDirectory() + ")");
+        }
         setBusyState(true, plannedTotal > 1 ? "Iniciando download de " + plannedTotal + " itens..." : "Iniciando o download...");
         cancelButton.setDisable(false);
         downloadButton.setDisable(true);
         progressBar.setProgress(0);
-        detailLabel.setText(plannedTotal > 1 ? "0 de " + plannedTotal + " itens concluídos (0%)" : "0%");
+        detailLabel.setText(plannedTotal > 1 ? "0 de " + plannedTotal + " itens concluidos (0%)" : "0%");
 
         Background.run(
                 () -> context.infrastructure().downloader().download(request, this::handleProgress),
@@ -607,17 +679,29 @@ public final class DownloadView extends BorderPane {
         if (progress.itemIndex() > 0) {
             currentItemIndex = Math.max(currentItemIndex, progress.itemIndex());
         }
-        if ((progress.stage() == DownloadProgress.Stage.COMPLETED || progress.stage() == DownloadProgress.Stage.SKIPPED)
-                && progress.itemIndex() > 0) {
-            completedItems = Math.max(completedItems, progress.itemIndex());
+        if (progress.stage() == DownloadProgress.Stage.COMPLETED || progress.stage() == DownloadProgress.Stage.SKIPPED) {
+            if (progress.itemIndex() > 0) {
+                completedItemIndexes.add(Integer.valueOf(progress.itemIndex()));
+                completedItems = completedItemIndexes.size();
+            } else {
+                completedItems = total > 0 ? Math.min(total, completedItems + 1) : (completedItems + 1);
+            }
+        } else if (progress.stage() == DownloadProgress.Stage.FAILED && progress.itemIndex() > 0) {
+            failedItemIndexes.add(Integer.valueOf(progress.itemIndex()));
+            failedItems = failedItemIndexes.size();
         }
 
         double overall = computeOverallProgress(progress, total);
         if (overall >= 0) {
             progressBar.setProgress(Math.max(0, Math.min(1, overall)));
-        } else if (progress.stage() == DownloadProgress.Stage.POST_PROCESSING) {
+        } else if (progress.stage() == DownloadProgress.Stage.POST_PROCESSING
+                || progress.stage() == DownloadProgress.Stage.DOWNLOADING
+                || progress.stage() == DownloadProgress.Stage.STARTING) {
+            // keeps the UI visibly moving when yt-dlp does not provide numeric %
             progressBar.setProgress(ProgressBar.INDETERMINATE_PROGRESS);
         }
+
+        markPlaylistItemStatus(progress);
 
         String prefix = (progress.itemIndex() > 0 && total > 0)
                 ? "[" + progress.itemIndex() + "/" + total + "] " : "";
@@ -648,15 +732,21 @@ public final class DownloadView extends BorderPane {
         StringBuilder detail = new StringBuilder();
         if (total > 1) {
             int shownCompleted = Math.min(completedItems, total);
-            detail.append(shownCompleted).append(" de ").append(total).append(" itens concluídos");
+            detail.append(shownCompleted).append(" de ").append(total).append(" itens concluidos");
             if (overall >= 0) {
                 detail.append(" (").append(String.format("%.1f%%", overall * 100d)).append(")");
+            } else {
+                detail.append(" (calculando...)");
             }
             if (progress.hasKnownPercentage()) {
-                detail.append("   • item atual ").append(String.format("%.1f%%", progress.percentage()));
+                detail.append("   | item atual ").append(String.format("%.1f%%", progress.percentage()));
+            } else if (progress.stage() == DownloadProgress.Stage.DOWNLOADING || progress.stage() == DownloadProgress.Stage.POST_PROCESSING) {
+                detail.append("   | processando...");
             }
         } else if (progress.hasKnownPercentage()) {
             detail.append(String.format("%.1f%%", progress.percentage()));
+        } else if (progress.stage() == DownloadProgress.Stage.DOWNLOADING || progress.stage() == DownloadProgress.Stage.POST_PROCESSING) {
+            detail.append("Processando...");
         }
         if (progress.speedBytesPerSecond() > 0) {
             if (detail.length() > 0) detail.append("   ");
@@ -680,18 +770,104 @@ public final class DownloadView extends BorderPane {
         }
         double itemFraction = 0;
         if (progress.stage() == DownloadProgress.Stage.COMPLETED || progress.stage() == DownloadProgress.Stage.SKIPPED) {
-            itemFraction = 1;
+            itemFraction = 0; // already counted in completedItems
         } else if (progress.stage() == DownloadProgress.Stage.POST_PROCESSING) {
-            itemFraction = 0.95;
+            itemFraction = 0.90;
         } else if (progress.hasKnownPercentage()) {
             itemFraction = Math.max(0, Math.min(1, progress.percentage() / 100d));
-        } else if (progress.itemIndex() > 0) {
-            itemFraction = 0;
+        } else if (progress.stage() == DownloadProgress.Stage.DOWNLOADING || progress.stage() == DownloadProgress.Stage.STARTING) {
+            itemFraction = 0.10; // unknown %, but active (shows movement)
         } else {
-            return -1;
+            // no signal; fall back to completed/total
+            itemFraction = 0;
         }
-        int indexBase = progress.itemIndex() > 0 ? progress.itemIndex() - 1 : completedItems;
-        return (indexBase + itemFraction) / total;
+
+        int done = Math.max(0, Math.min(total, completedItems));
+        // when active on a not-yet-counted item, add current item fraction
+        double overall = (done + (itemFraction >= 1 ? 0 : itemFraction)) / (double) total;
+        // if this event itself is a completion and we already incremented done, overall is done/total
+        if (progress.stage() == DownloadProgress.Stage.COMPLETED || progress.stage() == DownloadProgress.Stage.SKIPPED) {
+            overall = done / (double) total;
+        }
+        if (overall < 0) return 0;
+        if (overall > 1) return 1;
+        return overall;
+    }
+
+    private boolean isAlreadyDownloaded(VideoMetadata video) {
+        if (video == null) {
+            return false;
+        }
+        String id = video.id();
+        if (id == null || id.trim().isEmpty()) {
+            return false;
+        }
+        String marker = "[" + id.trim() + "]";
+        for (com.ytdown.domain.model.MediaTrack track : context.library().tracks()) {
+            if (track == null || track.filePath() == null) {
+                continue;
+            }
+            Path fileName = track.filePath().getFileName();
+            if (fileName != null && fileName.toString().contains(marker)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void markPlaylistItemStatus(DownloadProgress progress) {
+        if (inspection.get() == null || !inspection.get().isPlaylist()) {
+            return;
+        }
+        int idx = progress.itemIndex();
+        if (idx <= 0) {
+            return;
+        }
+        // When downloading selected playlist items, yt-dlp may report relative item index (1..N selected).
+        // Map relative -> actual playlist index for UI status.
+        int actualIndex = idx;
+        java.util.List<Integer> selected = selectedPlaylistIndexes();
+        int total = plannedTotal > 0 ? plannedTotal : Math.max(progress.itemCount(), 0);
+        if (!selected.isEmpty() && total == selected.size() && idx >= 1 && idx <= selected.size()) {
+            actualIndex = selected.get(idx - 1).intValue();
+        }
+        for (PlaylistEntry entry : playlistItems.getItems()) {
+            if (entry.index() == actualIndex) {
+                if (progress.stage() == DownloadProgress.Stage.COMPLETED) {
+                    entry.statusProperty().set("OK");
+                } else if (progress.stage() == DownloadProgress.Stage.SKIPPED) {
+                    entry.statusProperty().set("OK");
+                } else if (progress.stage() == DownloadProgress.Stage.FAILED) {
+                    entry.statusProperty().set("Falhou");
+                } else if (progress.stage() == DownloadProgress.Stage.POST_PROCESSING) {
+                    entry.statusProperty().set("Processando");
+                } else if (progress.stage() == DownloadProgress.Stage.DOWNLOADING || progress.stage() == DownloadProgress.Stage.STARTING) {
+                    entry.statusProperty().set("Baixando");
+                }
+                playlistItems.refresh();
+                break;
+            }
+        }
+    }
+
+    private void resetPlaylistEntryStatuses() {
+        for (PlaylistEntry entry : playlistItems.getItems()) {
+            entry.statusProperty().set("");
+        }
+        playlistItems.refresh();
+    }
+
+    private Playlist ensureTargetPlaylistForCurrentInspection() {
+        MediaInspection current = inspection.get();
+        if (current == null || !current.isPlaylist()) {
+            return null;
+        }
+        try {
+            return context.library().ensurePlaylist(sanitizeFolderName(current.playlist().title()));
+        } catch (Exception e) {
+            appendLog("Aviso: nao foi possivel criar/salvar a playlist no app: " + e.getMessage());
+            return null;
+        }
     }
 
     private void onFinished(java.util.List<DownloadResult> results) {
@@ -705,7 +881,10 @@ public final class DownloadView extends BorderPane {
         for (DownloadResult result : results) {
             if (result.success()) {
                 ok++;
-                context.library().registerDownload(result, artistFor(result), durationFor(result));
+                com.ytdown.domain.model.MediaTrack saved = context.library().registerDownload(result, artistFor(result), durationFor(result));
+                if (saved != null && targetPlaylist != null) {
+                    context.library().addToPlaylist(targetPlaylist, saved);
+                }
                 appendLog("OK: " + result.title() + " -> " + result.filePath());
             } else {
                 failed++;
@@ -713,10 +892,14 @@ public final class DownloadView extends BorderPane {
             }
         }
         int total = plannedTotal > 0 ? plannedTotal : results.size();
-        int ignored = Math.max(0, total - ok - failed);
-        statusLabel.setText(ok + " concluido(s), " + failed + " falha(s), " + ignored + " nao baixado(s)/ignorados. "
-                + ok + " faixa(s) adicionada(s) a biblioteca.");
-        detailLabel.setText(ok + " de " + total + " itens processados (100%)");
+        int processed = Math.min(total, completedItems + failedItems);
+        int skipped = Math.max(0, Math.min(total, completedItems) - ok);
+        int ignored = Math.max(0, total - processed);
+        String playlistMsg = (targetPlaylist != null ? " Playlist: " + targetPlaylist.name() + "." : "");
+        statusLabel.setText(ok + " baixado(s) e adicionado(s) a biblioteca, " + skipped + " ja existente(s)/ignorado(s), "
+                + failed + " falha(s), " + ignored + " nao processado(s)." + playlistMsg);
+        detailLabel.setText(processed + " de " + total + " itens processados"
+                + (ignored > 0 ? " (" + ignored + " restantes)" : " (100%)"));
 
         if (failed == 0 && ok > 0) {
             Toaster.success(ok + " faixa(s) adicionada(s) a biblioteca.");
@@ -756,6 +939,7 @@ public final class DownloadView extends BorderPane {
     private void reset() {
         urlField.clear();
         inspection.set(null);
+        targetPlaylist = null;
         playlistItems.setItems(FXCollections.observableArrayList());
         setVisibleManaged(playlistItems, false);
         playlistCheck.setSelected(false);
@@ -800,11 +984,13 @@ public final class DownloadView extends BorderPane {
         private final int index;
         private final VideoMetadata video;
         private final BooleanProperty selected;
+        private final javafx.beans.property.StringProperty status;
 
         private PlaylistEntry(int index, VideoMetadata video, boolean selected) {
             this.index = index;
             this.video = video;
             this.selected = new SimpleBooleanProperty(selected);
+            this.status = new javafx.beans.property.SimpleStringProperty("");
         }
 
         private int index() {
@@ -817,6 +1003,10 @@ public final class DownloadView extends BorderPane {
 
         private BooleanProperty selectedProperty() {
             return selected;
+        }
+
+        private javafx.beans.property.StringProperty statusProperty() {
+            return status;
         }
     }
 }

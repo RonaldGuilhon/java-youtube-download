@@ -8,9 +8,11 @@ import com.ytdown.domain.model.MediaTrack;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Cursor;
+import javafx.scene.control.Button;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -38,9 +40,11 @@ public final class TrackCell extends ListCell<MediaTrack> {
     private final Label titleLabel = new Label();
     private final Label artistLabel = new Label();
     private final Label metaLabel = new Label();
+    private final Button deleteButton = new Button();
     private final HBox row = new HBox(12);
 
     private Function<MediaTrack, ContextMenu> contextMenuFactory;
+    private Consumer<MediaTrack> onDelete;
     private boolean hovered;
 
     public TrackCell(PlaybackService playback,
@@ -73,6 +77,19 @@ public final class TrackCell extends ListCell<MediaTrack> {
         artistLabel.getStyleClass().add("track-artist");
         metaLabel.getStyleClass().add("track-meta");
 
+        deleteButton.setGraphic(Icons.of(Icons.TRASH, 14, "button-icon"));
+        deleteButton.getStyleClass().addAll("icon-button", "track-delete-button");
+        deleteButton.setTooltip(new Tooltip("Excluir"));
+        deleteButton.setVisible(false);
+        deleteButton.setManaged(false);
+        deleteButton.setOnAction(event -> {
+            MediaTrack track = getItem();
+            if (track != null && onDelete != null) {
+                onDelete.accept(track);
+            }
+            event.consume();
+        });
+
         VBox info = new VBox(2, titleLabel, artistLabel);
         info.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(info, Priority.ALWAYS);
@@ -85,7 +102,7 @@ public final class TrackCell extends ListCell<MediaTrack> {
         if (showArtwork) {
             row.getChildren().add(artwork);
         }
-        row.getChildren().addAll(info, metaLabel);
+        row.getChildren().addAll(info, metaLabel, deleteButton);
 
         setOnMouseClicked(event -> {
             if (event.getClickCount() == 2 && getItem() != null && onActivate != null) {
@@ -110,6 +127,11 @@ public final class TrackCell extends ListCell<MediaTrack> {
         this.contextMenuFactory = factory;
     }
 
+    public void setOnDelete(Consumer<MediaTrack> onDelete) {
+        this.onDelete = onDelete;
+        updateDeleteVisibility();
+    }
+
     @Override
     protected void updateItem(MediaTrack track, boolean empty) {
         super.updateItem(track, empty);
@@ -130,6 +152,7 @@ public final class TrackCell extends ListCell<MediaTrack> {
         }
         setGraphic(row);
         setContextMenu(contextMenuFactory == null ? null : contextMenuFactory.apply(track));
+        updateDeleteVisibility();
         refreshIndicator();
     }
 
@@ -140,7 +163,16 @@ public final class TrackCell extends ListCell<MediaTrack> {
         return track.mediaType() == null ? "" : track.mediaType().label();
     }
 
+    private void updateDeleteVisibility() {
+        boolean showDelete = onDelete != null && !isEmpty() && getItem() != null && hovered;
+        deleteButton.setVisible(showDelete);
+        deleteButton.setManaged(showDelete);
+    }
+
     private void refreshIndicator() {
+        if (onDelete != null) {
+            updateDeleteVisibility();
+        }
         if (!showPosition) {
             return;
         }

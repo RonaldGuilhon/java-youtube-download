@@ -80,6 +80,16 @@ public final class YtDownloadApp extends Application {
         }
         installShortcuts(scene);
         installDragAndDrop(scene);
+        context.player().lastErrorProperty().addListener((obs, old, now) -> {
+            if (now != null && !now.trim().isEmpty()) {
+                Toaster.error(now);
+            }
+        });
+        context.player().lastNoticeProperty().addListener((obs, old, now) -> {
+            if (now != null && !now.trim().isEmpty()) {
+                Toaster.info(now);
+            }
+        });
 
         stage.setTitle("YouTube Downloader");
         stage.setMinWidth(1000);

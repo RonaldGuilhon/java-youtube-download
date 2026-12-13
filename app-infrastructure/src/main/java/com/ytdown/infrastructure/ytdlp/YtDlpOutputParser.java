@@ -69,30 +69,72 @@ public final class YtDlpOutputParser {
 
     /** Lê a linha no formato {@code YTDOWN|baixados|total|estimado|velocidade|eta|percentual}. */
     public static Optional<ProgressData> parseProgress(String line) {
-        if (line == null || !line.startsWith(PROGRESS_PREFIX)) {
+        if (line == null) {
             return Optional.empty();
         }
-        String[] parts = line.split("\\|", -1);
-        if (parts.length < 7) {
-            return Optional.empty();
+        if (line.startsWith(PROGRESS_PREFIX)) {
+            String[] parts = line.split("\\|", -1);
+            if (parts.length < 7) {
+                return Optional.empty();
+            }
+
+            long downloaded = parseLong(parts[1]);
+            long total = parseLong(parts[2]);
+            if (total <= 0) {
+                total = parseLong(parts[3]);
+            }
+            double speed = parseDouble(parts[4]);
+            long eta = parseLong(parts[5]);
+            double percentage = parsePercent(parts[6]);
+
+            if (percentage < 0 && total > 0 && downloaded >= 0) {
+                percentage = (downloaded * 100d) / total;
+            }
+            if (percentage < 0 && downloaded < 0 && total < 0 && speed < 0 && eta < 0) {
+                return Optional.empty();
+            }
+            return Optional.of(new ProgressData(downloaded, total, speed, eta, percentage));
         }
 
-        long downloaded = parseLong(parts[1]);
-        long total = parseLong(parts[2]);
-        if (total <= 0) {
-            total = parseLong(parts[3]);
+        // Fallback: standard yt-dlp progress lines, e.g.
+        // [download]  12.3% of 50.00MiB at 2.00MiB/s ETA 00:20
+        if (line.startsWith("[download]") && line.indexOf('%') >= 0) {
+            Double pct = extractPercent(line);
+            if (pct != null) {
+                return Optional.of(new ProgressData(-1, -1, -1, -1, pct.doubleValue()));
+            }
         }
-        double speed = parseDouble(parts[4]);
-        long eta = parseLong(parts[5]);
-        double percentage = parseDouble(parts[6]);
+        return Optional.empty();
+    }
 
-        if (percentage < 0 && total > 0 && downloaded >= 0) {
-            percentage = (downloaded * 100d) / total;
+    private static Double extractPercent(String line) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+(?:\\.\\d+)?)%")
+                .matcher(line == null ? "" : line);
+        if (m.find()) {
+            try {
+                return Double.valueOf(Double.parseDouble(m.group(1)));
+            } catch (NumberFormatException ignored) {
+                return null;
+            }
         }
-        if (percentage < 0 && downloaded < 0 && total < 0 && speed < 0 && eta < 0) {
-            return Optional.empty();
+        return null;
+    }
+
+    private static double parsePercent(String raw) {
+        if (raw == null) {
+            return -1;
         }
-        return Optional.of(new ProgressData(downloaded, total, speed, eta, percentage));
+        String trimmed = raw.trim();
+        if (trimmed.isEmpty() || trimmed.equalsIgnoreCase("NA")) {
+            return -1;
+        }
+        // yt-dlp may emit "12.3%" or "~ 12.3%"
+        trimmed = trimmed.replace("%", "").replace("~", "").trim();
+        try {
+            return Double.parseDouble(trimmed);
+        } catch (NumberFormatException ignored) {
+            return -1;
+        }
     }
 
     /** Extrai "item X de Y" das mensagens do yt-dlp. */
@@ -183,10 +225,24 @@ public final class YtDlpOutputParser {
         if (trimmed.isEmpty() || trimmed.equalsIgnoreCase("NA")) {
             return -1;
         }
+        trimmed = trimmed.replace("%", "").replace("~", "").trim();
         try {
             return Double.parseDouble(trimmed);
         } catch (NumberFormatException ignored) {
             return -1;
         }
+    }
+
+    /** Detecta linha de "ja baixado" / arquivo pulado pelo yt-dlp. */
+    public static boolean isAlreadyDownloadedLine(String line) {
+        if (line == null) {
+            return false;
+        }
+        return line.indexOf(" has already been downloaded") > 0
+                || line.indexOf("has already been recorded in the archive") > 0;
+    }
+
+    public static boolean isErrorLine(String line) {
+        return line != null && line.startsWith("ERROR:");
     }
 }

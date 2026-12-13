@@ -33,7 +33,7 @@ public final class AppContext implements AutoCloseable {
 
     private AppContext(Infrastructure infrastructure) {
         this.infrastructure = infrastructure;
-        this.playbackService = new PlaybackService();
+        this.playbackService = new PlaybackService(infrastructure.tools());
         this.libraryService = new LibraryService(infrastructure.library(), infrastructure.scanner());
     }
 

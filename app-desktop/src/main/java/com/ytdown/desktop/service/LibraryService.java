@@ -58,10 +58,11 @@ public final class LibraryService {
      * @param result   resultado do yt-dlp
      * @param artist   canal/autor exibido na biblioteca
      * @param duration duracao conhecida (pode ser {@link Duration#ZERO})
+     * @return faixa salva (ou null quando nao houver arquivo valido)
      */
-    public void registerDownload(DownloadResult result, String artist, Duration duration) {
+    public MediaTrack registerDownload(DownloadResult result, String artist, Duration duration) {
         if (!result.success() || result.filePath() == null) {
-            return;
+            return null;
         }
         MediaTrack track = new MediaTrack(
                 MediaTrack.NEW,
@@ -75,6 +76,7 @@ public final class LibraryService {
         MediaTrack saved = repository.saveTrack(track);
         refreshTracks();
         log.info("Faixa registrada: {} (id {})", saved.title(), saved.id());
+        return saved;
     }
 
     /** Varre as pastas informadas e adiciona as midias ainda nao cadastradas. */
@@ -92,6 +94,10 @@ public final class LibraryService {
     }
 
     public void removeTrack(MediaTrack track) {
+        if (track == null) {
+            return;
+        }
+        deleteTrackFile(track);
         if (track.isPersisted()) {
             repository.deleteTrack(track.id());
         }
@@ -99,9 +105,41 @@ public final class LibraryService {
         refreshPlaylists();
     }
 
+    private void deleteTrackFile(MediaTrack track) {
+        Path path = track.filePath();
+        if (path == null) {
+            return;
+        }
+        try {
+            if (java.nio.file.Files.exists(path)) {
+                java.nio.file.Files.delete(path);
+                log.info("Arquivo de midia excluido: {}", path);
+            }
+        } catch (Exception e) {
+            log.warn("Nao foi possivel excluir o arquivo de midia {}: {}", path, e.getMessage());
+        }
+    }
+
     public Playlist createPlaylist(String name) {
         Playlist created = repository.savePlaylist(Playlist.empty(name));
         refreshPlaylists();
+        return created;
+    }
+
+    /** Busca playlist por nome (case-insensitive) ou cria se nao existir. */
+    public Playlist ensurePlaylist(String name) {
+        String normalized = name == null ? "" : name.trim();
+        if (normalized.isEmpty()) {
+            normalized = "Nova playlist";
+        }
+        for (Playlist existing : repository.findAllPlaylists()) {
+            if (existing.name() != null && existing.name().trim().equalsIgnoreCase(normalized)) {
+                return existing;
+            }
+        }
+        Playlist created = repository.savePlaylist(Playlist.empty(normalized));
+        refreshPlaylists();
+        log.info("Playlist criada: {} (id {})", created.name(), created.id());
         return created;
     }
 

@@ -13,6 +13,7 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
@@ -27,10 +28,16 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.stage.DirectoryChooser;
+import javafx.scene.control.Alert;
 
+import java.io.File;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.Optional;
 
@@ -78,7 +85,14 @@ public final class PlaylistsView extends BorderPane {
         newButton.setGraphic(Icons.of(Icons.ADD, 16, "button-icon"));
         newButton.getStyleClass().add("primary-button");
         newButton.setOnAction(event -> createPlaylist());
-        HBox listHeader = new HBox(10, listTitle, spacer(), newButton);
+
+        Button importFolderButton = new Button("Importar pasta");
+        importFolderButton.setGraphic(Icons.of(Icons.FOLDER, 16, "button-icon"));
+        importFolderButton.getStyleClass().add("ghost-button");
+        importFolderButton.setTooltip(new javafx.scene.control.Tooltip("Importar uma pasta existente como playlist"));
+        importFolderButton.setOnAction(event -> importFolderAsPlaylist());
+
+        HBox listHeader = new HBox(10, listTitle, spacer(), importFolderButton, newButton);
         listHeader.setAlignment(Pos.CENTER_LEFT);
 
         playlistList.setItems(context.library().playlists());
@@ -142,6 +156,7 @@ public final class PlaylistsView extends BorderPane {
         trackList.setCellFactory(view -> {
             TrackCell cell = new TrackCell(playback, true, true, this::playTrackAt);
             cell.setContextMenuFactory(this::buildTrackMenu);
+            cell.setOnDelete(this::deleteTrackFromLibrary);
             return cell;
         });
 
@@ -224,9 +239,18 @@ public final class PlaylistsView extends BorderPane {
         if (selected == null) {
             return;
         }
+        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
+        confirm.initOwner(getScene() == null ? null : getScene().getWindow());
+        confirm.setTitle("Excluir playlist");
+        confirm.setHeaderText("Excluir a playlist do app?");
+        confirm.setContentText("\"" + selected.name() + "\" sera removida do app. A pasta e os arquivos no disco nao serao apagados.");
+        Optional<ButtonType> answer = confirm.showAndWait();
+        if (!answer.isPresent() || answer.get() != ButtonType.OK) {
+            return;
+        }
         context.library().deletePlaylist(selected);
         showPlaylist(null);
-        Toaster.info("Playlist \"" + selected.name() + "\" excluida.");
+        Toaster.info("Playlist \"" + selected.name() + "\" removida do app. A pasta no disco foi mantida.");
     }
 
     private void addTracks() {
@@ -246,33 +270,226 @@ public final class PlaylistsView extends BorderPane {
                 : chosen.size() + " faixas adicionadas.");
     }
 
+    private void importFolderAsPlaylist() {
+        DirectoryChooser chooser = new DirectoryChooser();
+        chooser.setTitle("Escolha uma pasta para importar como playlist");
+        Path initial = context.outputDirectory();
+        if (java.nio.file.Files.isDirectory(initial)) {
+            chooser.setInitialDirectory(initial.toFile());
+        }
+        File selectedDir = chooser.showDialog(getScene() == null ? null : getScene().getWindow());
+        if (selectedDir == null) {
+            return;
+        }
+        Path dir = selectedDir.toPath();
+        String playlistName = dir.getFileName() == null ? "Playlist" : dir.getFileName().toString();
+        Playlist playlist = context.library().ensurePlaylist(playlistName);
+
+        // Import media files from folder into library (if not already there)
+        try {
+            context.library().importDirectories(Collections.singletonList(dir));
+        } catch (Exception e) {
+            Toaster.error("Falha ao importar pasta: " + e.getMessage());
+            return;
+        }
+
+        // Link tracks from this folder to playlist
+        String dirPath = dir.toAbsolutePath().normalize().toString().toLowerCase();
+        int added = 0;
+        Set<Long> existing = new HashSet<Long>(playlist.trackIds());
+        for (MediaTrack track : context.library().tracks()) {
+            if (track == null || track.filePath() == null || !track.isPersisted()) {
+                continue;
+            }
+            String trackPath = track.filePath().toAbsolutePath().normalize().toString().toLowerCase();
+            if (trackPath.startsWith(dirPath) && !existing.contains(Long.valueOf(track.id()))) {
+                context.library().addToPlaylist(playlist, track);
+                existing.add(Long.valueOf(track.id()));
+                added++;
+            }
+        }
+
+        // Refresh playlist reference after adds
+        Playlist refreshed = playlist;
+        for (Playlist p : context.library().playlists()) {
+            if (p.id() == playlist.id()) {
+                refreshed = p;
+                break;
+            }
+        }
+        playlistList.getSelectionModel().select(refreshed);
+        showPlaylist(refreshed);
+        Toaster.success("Playlist \"" + refreshed.name() + "\" pronta (" + added + " faixa(s) vinculada(s)).");
+    }
+
     private List<MediaTrack> chooseTracks(Playlist target) {
-        Dialog<List<MediaTrack>> dialog = new Dialog<>();
+        Dialog<List<MediaTrack>> dialog = new Dialog<List<MediaTrack>>();
         dialog.setTitle("Adicionar faixas");
         dialog.setHeaderText("Selecione as faixas para \"" + target.name() + "\"");
         dialog.initOwner(getScene() == null ? null : getScene().getWindow());
         dialog.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
+        dialog.getDialogPane().getStyleClass().add("app-dialog");
 
-        ListView<MediaTrack> source = new ListView<>();
-        source.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
-        java.util.Set<Long> existing = new java.util.HashSet<>(target.trackIds());
-        source.setItems(FXCollections.observableArrayList(context.library().tracks().stream()
-                .filter(track -> !existing.contains(track.id()))
-                .collect(Collectors.toList())));
-        source.setPrefSize(420, 320);
-        source.setCellFactory(view -> new ListCell<MediaTrack>() {
+        final List<SelectableTrack> items = new ArrayList<SelectableTrack>();
+        Set<Long> existing = new HashSet<Long>(target.trackIds());
+        for (MediaTrack track : context.library().tracks()) {
+            if (track != null && track.isPersisted() && !existing.contains(Long.valueOf(track.id()))) {
+                items.add(new SelectableTrack(track));
+            }
+        }
+
+        final CheckBox selectAll = new CheckBox("Selecionar todas");
+        selectAll.getStyleClass().add("dialog-check");
+        final Label countLabel = new Label();
+        countLabel.getStyleClass().add("page-subtitle");
+
+        final ListView<SelectableTrack> source = new ListView<SelectableTrack>(FXCollections.observableArrayList(items));
+        source.setPrefSize(560, 360);
+        source.getStyleClass().addAll("track-list", "dialog-list");
+        source.setPlaceholder(new Label("Nenhuma faixa disponivel para adicionar."));
+        source.setCellFactory(view -> new ListCell<SelectableTrack>() {
+            private final CheckBox checkBox = new CheckBox();
+            private final Label title = new Label();
+            private final Label artist = new Label();
+            private final VBox text = new VBox(2, title, artist);
+            private final HBox row = new HBox(10, checkBox, text);
+            {
+                title.getStyleClass().add("track-title");
+                artist.getStyleClass().add("track-artist");
+                row.setAlignment(Pos.CENTER_LEFT);
+                row.setPadding(new Insets(4, 6, 4, 6));
+                checkBox.setOnAction(e -> {
+                    SelectableTrack st = getItem();
+                    if (st != null) {
+                        st.selected = checkBox.isSelected();
+                        updateSelectAllState(selectAll, items);
+                        updateCountLabel(countLabel, items);
+                    }
+                });
+            }
             @Override
-            protected void updateItem(MediaTrack item, boolean empty) {
+            protected void updateItem(SelectableTrack item, boolean empty) {
                 super.updateItem(item, empty);
-                setText(empty || item == null ? null : item.title() + "  -  " + item.artist());
+                if (empty || item == null) {
+                    setText(null);
+                    setGraphic(null);
+                    return;
+                }
+                checkBox.setSelected(item.selected);
+                title.setText(item.track.title());
+                artist.setText(item.track.artist() == null ? "" : item.track.artist());
+                setText(null);
+                setGraphic(row);
             }
         });
-        dialog.getDialogPane().setContent(new StackPane(source));
 
-        dialog.setResultConverter(button -> button == ButtonType.OK
-                ? Collections.unmodifiableList(new ArrayList<MediaTrack>(source.getSelectionModel().getSelectedItems()))
-                : Collections.<MediaTrack>emptyList());
+        final Runnable refresh = new Runnable() {
+            @Override
+            public void run() {
+                source.refresh();
+                updateSelectAllState(selectAll, items);
+                updateCountLabel(countLabel, items);
+            }
+        };
+        selectAll.setOnAction(e -> {
+            boolean value = selectAll.isSelected();
+            for (SelectableTrack st : items) {
+                st.selected = value;
+            }
+            refresh.run();
+        });
+
+        updateSelectAllState(selectAll, items);
+        updateCountLabel(countLabel, items);
+
+        VBox content = new VBox(10, selectAll, countLabel, source);
+        content.setPadding(new Insets(6, 0, 0, 0));
+        dialog.getDialogPane().setContent(content);
+        styleDialogPane(dialog.getDialogPane());
+
+        dialog.setResultConverter(button -> {
+            if (button != ButtonType.OK) {
+                return Collections.<MediaTrack>emptyList();
+            }
+            List<MediaTrack> selected = new ArrayList<MediaTrack>();
+            for (SelectableTrack st : items) {
+                if (st.selected) {
+                    selected.add(st.track);
+                }
+            }
+            return Collections.unmodifiableList(selected);
+        });
         return dialog.showAndWait().orElse(Collections.<MediaTrack>emptyList());
+    }
+
+    private static void updateSelectAllState(CheckBox selectAll, List<SelectableTrack> items) {
+        int selected = 0;
+        for (SelectableTrack st : items) {
+            if (st.selected) selected++;
+        }
+        if (items.isEmpty() || selected == 0) {
+            selectAll.setIndeterminate(false);
+            selectAll.setSelected(false);
+        } else if (selected == items.size()) {
+            selectAll.setIndeterminate(false);
+            selectAll.setSelected(true);
+        } else {
+            selectAll.setIndeterminate(true);
+        }
+    }
+
+    private static void updateCountLabel(Label label, List<SelectableTrack> items) {
+        int selected = 0;
+        for (SelectableTrack st : items) {
+            if (st.selected) selected++;
+        }
+        label.setText(selected + " de " + items.size() + " selecionada(s)");
+    }
+
+    private void styleDialogPane(javafx.scene.control.DialogPane pane) {
+        pane.getStyleClass().add("app-dialog");
+        try {
+            if (getScene() != null && getScene().getStylesheets() != null) {
+                for (String css : getScene().getStylesheets()) {
+                    if (!pane.getStylesheets().contains(css)) {
+                        pane.getStylesheets().add(css);
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void deleteTrackFromLibrary(MediaTrack track) {
+        if (track == null) {
+            return;
+        }
+        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
+        confirm.initOwner(getScene() == null ? null : getScene().getWindow());
+        confirm.setTitle("Excluir musica");
+        confirm.setHeaderText("Excluir esta musica da biblioteca e do disco?");
+        confirm.setContentText("\"" + track.title() + "\" sera removida da biblioteca e o arquivo de midia sera apagado da pasta.");
+        Optional<ButtonType> answer = confirm.showAndWait();
+        if (!answer.isPresent() || answer.get() != ButtonType.OK) {
+            return;
+        }
+        MediaTrack current = playback.currentTrackProperty().get();
+        if (current != null && current.id() == track.id()) {
+            playback.stop();
+        }
+        context.library().removeTrack(track);
+        showPlaylist(playlistList.getSelectionModel().getSelectedItem());
+        Toaster.success("Musica excluida da biblioteca e do disco.");
+    }
+
+    private static final class SelectableTrack {
+        private final MediaTrack track;
+        private boolean selected;
+
+        private SelectableTrack(MediaTrack track) {
+            this.track = track;
+            this.selected = false;
+        }
     }
 
     private void playSelection() {
@@ -303,7 +520,9 @@ public final class PlaylistsView extends BorderPane {
                 showPlaylist(playlistList.getSelectionModel().getSelectedItem());
             }
         });
-        menu.getItems().addAll(play, remove);
+        MenuItem delete = new MenuItem("Excluir da biblioteca");
+        delete.setOnAction(event -> deleteTrackFromLibrary(track));
+        menu.getItems().addAll(play, remove, delete);
         return menu;
     }
 

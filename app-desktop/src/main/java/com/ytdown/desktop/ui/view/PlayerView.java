@@ -8,6 +8,7 @@ import com.ytdown.desktop.ui.Navigation;
 import com.ytdown.desktop.ui.component.TrackCell;
 import com.ytdown.desktop.util.TimeTextProxy;
 import com.ytdown.domain.model.MediaTrack;
+import com.ytdown.domain.model.MediaType;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.geometry.Insets;
@@ -24,6 +25,7 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.scene.media.MediaView;
 import javafx.util.Duration;
 
 import java.util.function.Consumer;
@@ -38,6 +40,7 @@ public final class PlayerView extends BorderPane {
     private final Consumer<Navigation> navigator;
 
     private final ArtworkView artwork = new ArtworkView(260, 16);
+    private final MediaView mediaView = new MediaView();
     private final Label titleLabel = new Label("Nada tocando");
     private final Label artistLabel = new Label("");
     private final Label queueLabel = new Label("Fila vazia");
@@ -76,7 +79,13 @@ public final class PlayerView extends BorderPane {
     // ---------------------------------------------------------------- layout ----
 
     private Region buildHero() {
-        StackPane artworkHolder = new StackPane(artwork);
+        mediaView.setPreserveRatio(true);
+        mediaView.setFitWidth(440);
+        mediaView.setFitHeight(248);
+        mediaView.setVisible(false);
+        mediaView.setManaged(false);
+        mediaView.mediaPlayerProperty().bind(playback.mediaPlayerProperty());
+        StackPane artworkHolder = new StackPane(artwork, mediaView);
         artworkHolder.getStyleClass().add("hero-artwork");
 
         titleLabel.getStyleClass().add("hero-title");
@@ -253,11 +262,20 @@ public final class PlayerView extends BorderPane {
             titleLabel.setText("Nada tocando");
             artistLabel.setText("Escolha uma faixa na biblioteca");
             artwork.setArtwork(null);
+            setVideoMode(false);
             return;
         }
         titleLabel.setText(track.title());
         artistLabel.setText(track.artist());
         artwork.setArtwork(track.artworkPath());
+        setVideoMode(track.mediaType() == MediaType.VIDEO);
+    }
+
+    private void setVideoMode(boolean video) {
+        mediaView.setVisible(video);
+        mediaView.setManaged(video);
+        artwork.setVisible(!video);
+        artwork.setManaged(!video);
     }
 
     private void refreshPlayIcon(boolean playing) {

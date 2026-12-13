@@ -11,12 +11,20 @@ import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleDoubleProperty;
 import javafx.beans.property.SimpleObjectProperty;
+import com.ytdown.domain.model.MediaType;
+import com.ytdown.infrastructure.tool.ToolResolver;
+import javafx.application.Platform;
 import javafx.scene.media.Media;
 import javafx.scene.media.MediaPlayer;
 import javafx.util.Duration;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -69,8 +77,21 @@ public final class PlaybackService {
     private final ReadOnlyObjectWrapper<String> lastError = new ReadOnlyObjectWrapper<>("");
 
     private MediaPlayer player;
+    private final ReadOnlyObjectWrapper<MediaPlayer> mediaPlayer = new ReadOnlyObjectWrapper<>();
     private int cursor = -1;
     private String queueLabel = "Biblioteca";
+    private int playGeneration;
+    private Path lastConversionSource;
+    private final ToolResolver tools;
+    private final ReadOnlyObjectWrapper<String> lastNotice = new ReadOnlyObjectWrapper<>("");
+
+    public PlaybackService() {
+        this(null);
+    }
+
+    public PlaybackService(ToolResolver tools) {
+        this.tools = tools;
+    }
 
     // --------------------------------------------------------------- estado ----
 
@@ -110,8 +131,16 @@ public final class PlaybackService {
         return repeatMode;
     }
 
+    public ReadOnlyObjectProperty<MediaPlayer> mediaPlayerProperty() {
+        return mediaPlayer.getReadOnlyProperty();
+    }
+
     public ReadOnlyObjectProperty<String> lastErrorProperty() {
         return lastError.getReadOnlyProperty();
+    }
+
+    public ReadOnlyObjectProperty<String> lastNoticeProperty() {
+        return lastNotice.getReadOnlyProperty();
     }
 
     public List<MediaTrack> queue() {
@@ -189,9 +218,16 @@ public final class PlaybackService {
             return;
         }
         MediaTrack track = queue.get(index);
+        this.cursor = index;
+        currentTrack.set(track);
+        lastConversionSource = null;
+        playFile(track, track.filePath(), index, ++playGeneration);
+    }
+
+    private void playFile(MediaTrack track, Path file, int index, int generation) {
         disposePlayer();
         try {
-            Media media = new Media(track.filePath().toUri().toString());
+            Media media = new Media(file.toUri().toString());
             MediaPlayer created = new MediaPlayer(media);
             created.setVolume(muted.get() ? 0 : volume.get());
             created.setOnReady(() -> {
@@ -209,22 +245,135 @@ public final class PlaybackService {
             created.setOnPaused(() -> playing.set(false));
             created.setOnStopped(() -> playing.set(false));
             created.setOnEndOfMedia(this::onTrackFinished);
-            created.setOnError(() -> {
-                String message = created.getError() == null ? "" : created.getError().getMessage();
-                lastError.set("Nao foi possivel reproduzir " + track.title() + ": " + message);
-                log.warn("Erro de reproducao em {}: {}", track.filePath(), message);
-                playing.set(false);
-            });
+            created.setOnError(() -> handlePlaybackError(track, file, index, generation));
 
             this.player = created;
+            mediaPlayer.set(created);
             this.cursor = index;
-            currentTrack.set(track);
             progress.set(0);
             currentTime.set(Duration.ZERO);
             totalTime.set(Duration.ZERO);
         } catch (RuntimeException ex) {
-            lastError.set("Arquivo de midia invalido: " + track.filePath());
-            log.warn("Falha ao abrir a midia {}: {}", track.filePath(), ex.getMessage());
+            lastError.set("Arquivo de midia invalido: " + file);
+            log.warn("Falha ao abrir a midia {}: {}", file, ex.getMessage());
+        }
+    }
+
+    private void handlePlaybackError(MediaTrack track, Path file, int index, int generation) {
+        String message = player == null || player.getError() == null ? "" : player.getError().getMessage();
+        log.warn("Erro de reproducao em {}: {}", file, message);
+        playing.set(false);
+        if (!tryConvert(track, file, index, generation)) {
+            lastError.set("Nao foi possivel reproduzir " + track.title() + ": " + message
+                    + " (codec/formato nao suportado pelo player)");
+        }
+    }
+
+    /** Tenta converter o arquivo para um formato compativel com o JavaFX Media. */
+    private boolean tryConvert(MediaTrack track, Path source, int index, int generation) {
+        if (tools == null || !tools.isFfmpegAvailable()) {
+            return false;
+        }
+        if (source == null || source.equals(lastConversionSource)) {
+            return false;
+        }
+        if (source.toString().toLowerCase().contains("ytdown-playback")) {
+            return false; // already a converted file
+        }
+        lastConversionSource = source;
+        lastNotice.set("Convertendo \"" + track.title() + "\" para um formato compativel...");
+        new Thread(() -> {
+            Path converted = convertToCompatible(track, source);
+            Platform.runLater(() -> {
+                if (generation != playGeneration) {
+                    return;
+                }
+                if (converted != null) {
+                    lastNotice.set("Conversao concluida. Reproduzindo...");
+                    playFile(track, converted, index, generation);
+                } else {
+                    lastError.set("Nao foi possivel converter \"" + track.title()
+                            + "\" para um formato reproduzivel.");
+                }
+            });
+        }, "ytdown-convert").start();
+        return true;
+    }
+
+    private Path convertToCompatible(MediaTrack track, Path source) {
+        Path ffmpeg = tools == null ? null : tools.ffmpeg().orElse(null);
+        if (ffmpeg == null) {
+            return null;
+        }
+        boolean audio = track.mediaType() == MediaType.AUDIO;
+        String extension = audio ? "mp3" : "mp4";
+        try {
+            Path cacheDir = Paths.get(System.getProperty("java.io.tmpdir"), "ytdown-playback");
+            Files.createDirectories(cacheDir);
+            String base = source.getFileName() == null ? "midia" : source.getFileName().toString();
+            base = base.replaceAll("[^A-Za-z0-9._-]", "_");
+            if (base.length() > 60) {
+                base = base.substring(0, 60);
+            }
+            Path output = cacheDir.resolve(base + "-" + Integer.toHexString(source.toString().hashCode()) + "." + extension);
+            if (Files.isRegularFile(output) && Files.size(output) > 0) {
+                return output;
+            }
+
+            List<String> command = new ArrayList<String>();
+            command.add(ffmpeg.toAbsolutePath().toString());
+            command.add("-y");
+            command.add("-i");
+            command.add(source.toAbsolutePath().toString());
+            if (audio) {
+                command.add("-vn");
+                command.add("-c:a");
+                command.add("libmp3lame");
+                command.add("-q:a");
+                command.add("2");
+            } else {
+                command.add("-c:v");
+                command.add("libx264");
+                command.add("-preset");
+                command.add("veryfast");
+                command.add("-crf");
+                command.add("23");
+                command.add("-c:a");
+                command.add("aac");
+                command.add("-b:a");
+                command.add("192k");
+                command.add("-movflags");
+                command.add("+faststart");
+            }
+            command.add(output.toAbsolutePath().toString());
+
+            log.info("Convertendo midia: {}", String.join(" ", command));
+            Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
+            drain(process.getInputStream());
+            int exit = process.waitFor();
+            if (exit == 0 && Files.isRegularFile(output) && Files.size(output) > 0) {
+                return output;
+            }
+            log.warn("ffmpeg terminou com codigo {} ao converter {}", exit, source);
+            Files.deleteIfExists(output);
+            return null;
+        } catch (IOException ex) {
+            log.warn("Falha ao converter {}: {}", source, ex.getMessage());
+            return null;
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return null;
+        }
+    }
+
+    private static void drain(InputStream stream) {
+        try (InputStream input = stream) {
+            byte[] buffer = new byte[8192];
+            while (input.read(buffer) != -1) {
+                // discard
+            }
+        } catch (IOException ignored) {
+            // processo encerrado
         }
     }
 
@@ -399,6 +548,7 @@ public final class PlaybackService {
     }
 
     public void stop() {
+        playGeneration++;
         if (player != null) {
             player.stop();
         }
@@ -407,6 +557,7 @@ public final class PlaybackService {
     }
 
     public void dispose() {
+        playGeneration++;
         disposePlayer();
         currentTrack.set(null);
         queue.clear();
@@ -423,5 +574,6 @@ public final class PlaybackService {
             }
             player = null;
         }
+        mediaPlayer.set(null);
     }
 }

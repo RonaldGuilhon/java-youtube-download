@@ -8,6 +8,7 @@ import com.ytdown.desktop.ui.component.Toaster;
 import com.ytdown.desktop.ui.component.TrackCell;
 import com.ytdown.desktop.util.Background;
 import com.ytdown.domain.model.MediaTrack;
+import com.ytdown.domain.model.MediaType;
 import com.ytdown.domain.model.Playlist;
 import javafx.collections.transformation.FilteredList;
 import javafx.geometry.Insets;
@@ -20,13 +21,21 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.control.Tooltip;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.scene.shape.Rectangle;
 import javafx.stage.DirectoryChooser;
 
 import java.io.File;
@@ -45,11 +54,18 @@ public final class LibraryView extends BorderPane {
     private final AppContext context;
     private final PlaybackService playback;
     private final Consumer<Navigation> navigator;
+    private enum MediaFilter { ALL, AUDIO, VIDEO }
+
     private final FilteredList<MediaTrack> filtered;
     private final ListView<MediaTrack> listView = new ListView<>();
     private final TextField searchField = new TextField();
     private final Button clearSearchButton = new Button();
     private final Label countLabel = new Label();
+    private MediaFilter mediaFilter = MediaFilter.ALL;
+    private final StackPane contentPane = new StackPane();
+    private final FlowPane videoGrid = new FlowPane();
+    private final ScrollPane videoScroll = new ScrollPane(videoGrid);
+    private final Label videoEmpty = new Label("Nenhum video na biblioteca.");
 
     public LibraryView(AppContext context, Consumer<Navigation> navigator) {
         this.context = context;
@@ -62,7 +78,9 @@ public final class LibraryView extends BorderPane {
         setCenter(buildList());
         updatePlaceholder();
         context.library().tracks().addListener((javafx.collections.ListChangeListener<MediaTrack>) change -> updateCount());
+        filtered.addListener((javafx.collections.ListChangeListener<MediaTrack>) change -> refreshVideoGrid());
         updateCount();
+        refreshVideoGrid();
     }
 
     private Region buildHeader() {
@@ -107,15 +125,39 @@ public final class LibraryView extends BorderPane {
         deleteAllButton.getStyleClass().add("ghost-button");
         deleteAllButton.setOnAction(event -> clearLibrary());
 
+        ToggleGroup filterGroup = new ToggleGroup();
+        ToggleButton allFilter = filterChip("Todas", filterGroup, MediaFilter.ALL);
+        ToggleButton audioFilter = filterChip("Musicas", filterGroup, MediaFilter.AUDIO);
+        ToggleButton videoFilter = filterChip("Videos", filterGroup, MediaFilter.VIDEO);
+        allFilter.setSelected(true);
+        filterGroup.selectedToggleProperty().addListener((obs, old, now) -> {
+            if (now == null) {
+                return;
+            }
+            mediaFilter = (MediaFilter) now.getUserData();
+            applyFilter(searchField.getText());
+            updateContentMode();
+        });
+        HBox filters = new HBox(6, allFilter, audioFilter, videoFilter);
+        filters.setAlignment(Pos.CENTER_LEFT);
+
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
-        HBox tools = new HBox(10, searchBox, spacer, importButton, deleteAllButton, playAllButton);
+        HBox tools = new HBox(10, searchBox, filters, spacer, importButton, deleteAllButton, playAllButton);
         tools.setAlignment(Pos.CENTER_LEFT);
 
         VBox header = new VBox(14, titles, tools);
         header.setPadding(new Insets(24, 24, 12, 24));
         return header;
+    }
+
+    private ToggleButton filterChip(String text, ToggleGroup group, MediaFilter filter) {
+        ToggleButton button = new ToggleButton(text);
+        button.setToggleGroup(group);
+        button.setUserData(filter);
+        button.getStyleClass().add("filter-chip");
+        return button;
     }
 
     private Region buildList() {
@@ -124,25 +166,133 @@ public final class LibraryView extends BorderPane {
         listView.setCellFactory(view -> {
             TrackCell cell = new TrackCell(playback, true, true, this::playTrack);
             cell.setContextMenuFactory(this::buildContextMenu);
+            cell.setOnDelete(this::deleteTrack);
             return cell;
         });
 
-        VBox wrapper = new VBox(listView);
-        VBox.setVgrow(listView, Priority.ALWAYS);
+        videoGrid.setHgap(16);
+        videoGrid.setVgap(16);
+        videoGrid.setPadding(new Insets(4, 4, 16, 4));
+        videoGrid.setPrefWrapLength(900);
+        videoScroll.setFitToWidth(true);
+        videoScroll.getStyleClass().add("video-scroll");
+        videoScroll.setVisible(false);
+        videoScroll.setManaged(false);
+
+        contentPane.getChildren().addAll(listView, videoScroll);
+        VBox wrapper = new VBox(contentPane);
+        VBox.setVgrow(contentPane, Priority.ALWAYS);
         wrapper.setPadding(new Insets(0, 16, 16, 16));
         return wrapper;
     }
 
+    private void updateContentMode() {
+        boolean videos = mediaFilter == MediaFilter.VIDEO;
+        listView.setVisible(!videos);
+        listView.setManaged(!videos);
+        videoScroll.setVisible(videos);
+        videoScroll.setManaged(videos);
+    }
+
+    private void refreshVideoGrid() {
+        videoGrid.getChildren().clear();
+        int shown = 0;
+        for (MediaTrack track : filtered) {
+            if (track.mediaType() == MediaType.VIDEO) {
+                videoGrid.getChildren().add(videoCard(track));
+                shown++;
+            }
+        }
+        if (shown == 0) {
+            videoEmpty.getStyleClass().add("empty-subtitle");
+            VBox box = new VBox(8, Icons.of(Icons.VIDEO, 34, "empty-icon"), videoEmpty);
+            box.setAlignment(Pos.CENTER);
+            box.getStyleClass().add("empty-state");
+            videoGrid.getChildren().add(box);
+        }
+    }
+
+    private Node videoCard(MediaTrack track) {
+        StackPane thumb = new StackPane();
+        thumb.getStyleClass().add("video-thumb");
+        thumb.setMinSize(240, 135);
+        thumb.setPrefSize(240, 135);
+        thumb.setMaxSize(240, 135);
+
+        ImageView image = new ImageView();
+        image.setFitWidth(240);
+        image.setFitHeight(135);
+        image.setPreserveRatio(true);
+        image.setSmooth(true);
+        if (track.artworkPath() != null && java.nio.file.Files.isRegularFile(track.artworkPath())) {
+            try {
+                Image loaded = new Image(track.artworkPath().toUri().toString(), 240, 135, true, true, true);
+                if (!loaded.isError()) {
+                    image.setImage(loaded);
+                }
+            } catch (RuntimeException ignored) {
+                // mantem placeholder
+            }
+        }
+        if (image.getImage() == null) {
+            thumb.getChildren().add(Icons.of(Icons.VIDEO, 34, "video-thumb-icon"));
+        }
+        Rectangle clip = new Rectangle(240, 135);
+        clip.setArcWidth(16);
+        clip.setArcHeight(16);
+        thumb.setClip(clip);
+
+        Region play = Icons.of(Icons.PLAY, 36, "video-card-play");
+        StackPane.setAlignment(play, Pos.CENTER);
+        Label duration = new Label(track.duration() == null || track.duration().isZero()
+                ? "" : com.ytdown.desktop.util.TimeTextProxy.format(track.duration()));
+        duration.getStyleClass().add("video-duration");
+        StackPane.setAlignment(duration, Pos.BOTTOM_RIGHT);
+        thumb.getChildren().addAll(image, play, duration);
+
+        Label title = new Label(track.title());
+        title.getStyleClass().add("video-card-title");
+        title.setWrapText(true);
+        title.setMaxWidth(240);
+        Label artist = new Label(track.artist());
+        artist.getStyleClass().add("video-card-artist");
+
+        VBox card = new VBox(8, thumb, title, artist);
+        card.getStyleClass().add("video-card");
+        card.setPrefWidth(240);
+        card.setOnMouseClicked(event -> playTrack(track));
+        card.setOnContextMenuRequested(event -> {
+            ContextMenu menu = buildContextMenu(track);
+            menu.show(card, event.getScreenX(), event.getScreenY());
+            event.consume();
+        });
+        return card;
+    }
+
     private void applyFilter(String term) {
         String query = term == null ? "" : term.trim().toLowerCase();
-        if (query.isEmpty()) {
-            filtered.setPredicate(track -> true);
-        } else {
-            filtered.setPredicate(track -> track.title().toLowerCase().contains(query)
-                    || track.artist().toLowerCase().contains(query));
-        }
+        filtered.setPredicate(track -> matchesQuery(track, query) && matchesType(track));
         updateCount();
         updatePlaceholder();
+    }
+
+    private static boolean matchesQuery(MediaTrack track, String query) {
+        if (query.isEmpty()) {
+            return true;
+        }
+        String title = track.title() == null ? "" : track.title().toLowerCase();
+        String artist = track.artist() == null ? "" : track.artist().toLowerCase();
+        return title.contains(query) || artist.contains(query);
+    }
+
+    private boolean matchesType(MediaTrack track) {
+        if (mediaFilter == MediaFilter.ALL) {
+            return true;
+        }
+        if (mediaFilter == MediaFilter.VIDEO) {
+            return track.mediaType() == MediaType.VIDEO;
+        }
+        return track.mediaType() == MediaType.AUDIO;
     }
 
     private void updatePlaceholder() {
@@ -192,10 +342,18 @@ public final class LibraryView extends BorderPane {
 
     private void updateCount() {
         int total = context.library().tracks().size();
+        int videos = 0;
+        for (MediaTrack track : context.library().tracks()) {
+            if (track.mediaType() == MediaType.VIDEO) {
+                videos++;
+            }
+        }
+        int audios = total - videos;
         int shown = filtered.size();
-        String text = total == 1 ? "1 faixa" : total + " faixas";
+        String text = total + (total == 1 ? " item" : " itens")
+                + "  -  " + audios + " musica(s)  -  " + videos + " video(s)";
         if (shown != total) {
-            text += " (" + shown + " exibidas)";
+            text += " (" + shown + " exibidos)";
         }
         countLabel.setText(text);
     }
@@ -214,6 +372,32 @@ public final class LibraryView extends BorderPane {
         playback.setQueue(tracks, Math.max(index, 0), "Biblioteca");
     }
 
+    private void deleteTrack(MediaTrack track) {
+        if (track == null) {
+            return;
+        }
+        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
+        confirm.initOwner(getScene() == null ? null : getScene().getWindow());
+        confirm.setTitle("Excluir musica");
+        confirm.setHeaderText("Excluir esta musica da biblioteca e do disco?");
+        confirm.setContentText("\"" + track.title() + "\" sera removida da biblioteca e o arquivo de midia sera apagado da pasta.");
+        java.util.Optional<javafx.scene.control.ButtonType> answer = confirm.showAndWait();
+        if (!answer.isPresent() || answer.get() != javafx.scene.control.ButtonType.OK) {
+            return;
+        }
+        stopIfPlaying(track);
+        context.library().removeTrack(track);
+        updateCount();
+        info("Musica excluida da biblioteca e do disco.");
+    }
+
+    private void stopIfPlaying(MediaTrack track) {
+        MediaTrack current = playback.currentTrackProperty().get();
+        if (current != null && current.id() == track.id()) {
+            playback.stop();
+        }
+    }
+
     private void clearLibrary() {
         List<MediaTrack> tracks = Collections.unmodifiableList(new ArrayList<MediaTrack>(context.library().tracks()));
         if (tracks.isEmpty()) {
@@ -223,17 +407,26 @@ public final class LibraryView extends BorderPane {
         Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
         confirm.initOwner(getScene() == null ? null : getScene().getWindow());
         confirm.setTitle("Excluir biblioteca");
-        confirm.setHeaderText("Excluir todas as faixas da biblioteca?");
-        confirm.setContentText(tracks.size() + " faixa(s) serao removidas da biblioteca. Os arquivos no disco nao serao apagados.");
+        confirm.setHeaderText("Excluir todas as faixas da biblioteca e do disco?");
+        confirm.setContentText(tracks.size() + " faixa(s) serao removidas da biblioteca e os arquivos de midia serao apagados da pasta.");
         java.util.Optional<javafx.scene.control.ButtonType> answer = confirm.showAndWait();
         if (!answer.isPresent() || answer.get() != javafx.scene.control.ButtonType.OK) {
             return;
+        }
+        MediaTrack current = playback.currentTrackProperty().get();
+        if (current != null) {
+            for (MediaTrack track : tracks) {
+                if (track.id() == current.id()) {
+                    playback.stop();
+                    break;
+                }
+            }
         }
         for (MediaTrack track : tracks) {
             context.library().removeTrack(track);
         }
         updateCount();
-        info("Biblioteca limpa.");
+        info("Biblioteca limpa e arquivos excluidos do disco.");
     }
 
     private void importDirectory() {
@@ -293,11 +486,8 @@ public final class LibraryView extends BorderPane {
         reveal.setOnAction(event -> reveal(track));
         menu.getItems().add(reveal);
 
-        MenuItem remove = new MenuItem("Remover da biblioteca");
-        remove.setOnAction(event -> {
-            context.library().removeTrack(track);
-            updateCount();
-        });
+        MenuItem remove = new MenuItem("Excluir da biblioteca");
+        remove.setOnAction(event -> deleteTrack(track));
         menu.getItems().add(remove);
 
         return menu;

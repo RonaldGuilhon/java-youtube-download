@@ -81,12 +81,13 @@ public final class YtDlpMediaDownloader implements MediaDownloader {
         try {
             Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
             runningProcess.set(process);
+            final int[] currentItem = new int[] {0, 0};
 
             try (BufferedReader reader = new BufferedReader(
                     new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
                 String line;
                 while ((line = reader.readLine()) != null) {
-                    handleLine(line, destinations, progress);
+                    handleLine(line, destinations, progress, currentItem);
                 }
             }
             exitCode = process.waitFor();
@@ -110,6 +111,10 @@ public final class YtDlpMediaDownloader implements MediaDownloader {
             String error = "O yt-dlp terminou com codigo " + exitCode + ". Consulte o log para detalhes.";
             progress.onProgress(DownloadProgress.message(DownloadProgress.Stage.FAILED, error));
             return Collections.singletonList(DownloadResult.failure("", request.mediaType(), error));
+        }
+        if (exitCode != 0) {
+            progress.onProgress(DownloadProgress.message(DownloadProgress.Stage.FAILED,
+                    "O yt-dlp terminou com codigo " + exitCode + " (alguns itens podem ter falhado)."));
         }
         progress.onProgress(DownloadProgress.message(DownloadProgress.Stage.COMPLETED,
                 "Concluido: " + results.size() + " arquivo(s) em " + outputDirectory));
@@ -212,37 +217,67 @@ public final class YtDlpMediaDownloader implements MediaDownloader {
 
     // ------------------------------------------------------------- leitura ----
 
-    private void handleLine(String line, Set<Path> destinations, ProgressListener listener) {
-        java.util.Optional<YtDlpOutputParser.ProgressData> progressData = YtDlpOutputParser.parseProgress(line);
-        if (progressData.isPresent()) {
-            YtDlpOutputParser.ProgressData data = progressData.get();
-            listener.onProgress(new DownloadProgress(
-                    "", 0, 0, data.percentage(), data.downloadedBytes(), data.totalBytes(),
-                    data.speedBytesPerSecond(), data.etaSeconds(),
-                    DownloadProgress.Stage.DOWNLOADING, ""));
-            return;
-        }
-
+    private void handleLine(String line, Set<Path> destinations, ProgressListener listener, int[] currentItem) {
         java.util.Optional<int[]> item = YtDlpOutputParser.parseItemIndex(line);
         if (item.isPresent()) {
             int[] index = item.get();
+            currentItem[0] = index[0];
+            currentItem[1] = index[1];
             listener.onProgress(new DownloadProgress(
                     "", index[0], index[1], -1, 0, 0, 0, 0,
                     DownloadProgress.Stage.STARTING, "Item " + index[0] + " de " + index[1]));
         }
 
+        java.util.Optional<YtDlpOutputParser.ProgressData> progressData = YtDlpOutputParser.parseProgress(line);
+        if (progressData.isPresent()) {
+            YtDlpOutputParser.ProgressData data = progressData.get();
+            listener.onProgress(new DownloadProgress(
+                    "", currentItem[0], currentItem[1], data.percentage(), data.downloadedBytes(), data.totalBytes(),
+                    data.speedBytesPerSecond(), data.etaSeconds(),
+                    DownloadProgress.Stage.DOWNLOADING, ""));
+            return;
+        }
+
         java.util.Optional<Path> destination = YtDlpOutputParser.parseDestination(line);
         if (destination.isPresent()) {
-            destinations.add(destination.get().toAbsolutePath().normalize());
+            Path dest = destination.get().toAbsolutePath().normalize();
+            destinations.add(dest);
+            boolean already = YtDlpOutputParser.isAlreadyDownloadedLine(line);
+            listener.onProgress(new DownloadProgress(
+                    friendlyName(dest), currentItem[0], currentItem[1], 100, 0, 0, 0, 0,
+                    already ? DownloadProgress.Stage.SKIPPED : DownloadProgress.Stage.COMPLETED,
+                    already ? ("Ja baixado: " + dest.getFileName()) : ("Concluido: " + dest.getFileName())));
+            return;
         }
 
         if (YtDlpOutputParser.isPostProcessingLine(line)) {
-            listener.onProgress(DownloadProgress.message(DownloadProgress.Stage.POST_PROCESSING, line));
+            listener.onProgress(new DownloadProgress("", currentItem[0], currentItem[1], -1, 0, 0, 0, 0,
+                    DownloadProgress.Stage.POST_PROCESSING, line));
             return;
         }
-        if (line.startsWith("[") && !line.contains("% of ") && !line.startsWith("[download] Destination:")) {
-            listener.onProgress(DownloadProgress.message(DownloadProgress.Stage.DOWNLOADING, line));
+
+        if (YtDlpOutputParser.isErrorLine(line)) {
+            listener.onProgress(new DownloadProgress("", currentItem[0], currentItem[1], -1, 0, 0, 0, 0,
+                    DownloadProgress.Stage.FAILED, line));
+            return;
         }
+
+        if (line != null && line.startsWith("[download] Downloading item")) {
+            return; // already handled
+        }
+        if (line != null && line.startsWith("[" ) && !line.contains("% of ") && !line.startsWith("[download] Destination:")) {
+            listener.onProgress(new DownloadProgress("", currentItem[0], currentItem[1], -1, 0, 0, 0, 0,
+                    DownloadProgress.Stage.DOWNLOADING, line));
+        }
+    }
+
+    private static String friendlyName(Path path) {
+        if (path == null || path.getFileName() == null) {
+            return "";
+        }
+        String name = path.getFileName().toString();
+        int dot = name.lastIndexOf('.');
+        return dot > 0 ? name.substring(0, dot) : name;
     }
 
     // ------------------------------------------------------------ resultados ----

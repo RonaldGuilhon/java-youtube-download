@@ -29,7 +29,7 @@ public final class YtDlpMediaInspector implements MediaInspector {
     private static final Logger log = LoggerFactory.getLogger(YtDlpMediaInspector.class);
 
     private static final Duration TIMEOUT = Duration.ofMinutes(4);
-    private static final int MAX_PLAYLIST_ITEMS = 200;
+    private static final int MAX_PLAYLIST_ITEMS = 1000;
     private static final String THUMBNAIL_TEMPLATE = "https://i.ytimg.com/vi/%s/mqdefault.jpg";
 
     private final ToolResolver tools;
@@ -42,11 +42,36 @@ public final class YtDlpMediaInspector implements MediaInspector {
     @Override
     public MediaInspection inspect(String url) {
         String target = normalize(url);
+        String listId = extractListId(target);
+        boolean mixRadio = isMixRadioListId(listId);
+        boolean hasVideo = hasVideoId(target);
+
+        // YouTube Mix/Radio (RD*) are dynamic "radio" playlists, not the user's selected playlist.
+        // They often contain unrelated tracks and can look like "200 items".
+        if (mixRadio) {
+            if (hasVideo) {
+                String videoId = extractVideoId(target);
+                String videoUrl = "https://www.youtube.com/watch?v=" + videoId;
+                JsonNode root = fetchJson(Collections.singletonList("--no-playlist"), videoUrl);
+                return MediaInspection.ofVideo(toVideo(root, videoUrl));
+            }
+            // Pure mix/radio URL with no specific video: keep a small preview.
+            return MediaInspection.ofPlaylist(inspectPlaylist(target, 50));
+        }
+
+        // Explicit playlist page (or list-only URL) => inspect as playlist.
         if (isPlaylistUrl(target)) {
             return MediaInspection.ofPlaylist(inspectPlaylist(target));
         }
+
+        // watch?v=...&list=PL... (real playlist): user may want playlist; treat as playlist.
+        if (!listId.isEmpty() && hasVideo) {
+            return MediaInspection.ofPlaylist(inspectPlaylist(target));
+        }
+
         JsonNode root = fetchJson(Collections.singletonList("--no-playlist"), target);
         if (isPlaylistNode(root)) {
+            // Fallback only when it's clearly a playlist node and URL had no video.
             return MediaInspection.ofPlaylist(toPlaylist(root));
         }
         return MediaInspection.ofVideo(toVideo(root, target));
@@ -54,11 +79,16 @@ public final class YtDlpMediaInspector implements MediaInspector {
 
     @Override
     public PlaylistMetadata inspectPlaylist(String url) {
+        return inspectPlaylist(url, MAX_PLAYLIST_ITEMS);
+    }
+
+    private PlaylistMetadata inspectPlaylist(String url, int maxItems) {
         String target = normalize(url);
+        int limit = maxItems > 0 ? maxItems : MAX_PLAYLIST_ITEMS;
         JsonNode root = fetchJson(Arrays.asList(
                 "--yes-playlist",
                 "--flat-playlist",
-                "--playlist-end", String.valueOf(MAX_PLAYLIST_ITEMS)), target);
+                "--playlist-end", String.valueOf(limit)), target);
         return toPlaylist(root);
     }
 
@@ -200,9 +230,57 @@ public final class YtDlpMediaInspector implements MediaInspector {
             return true;
         }
         boolean hasList = lower.contains("list=");
-        boolean hasVideo = lower.contains("v=") || lower.contains("youtu.be/")
-                || lower.contains("/shorts/") || lower.contains("/live/") || lower.contains("/embed/");
+        boolean hasVideo = hasVideoId(url);
         return hasList && !hasVideo;
+    }
+
+    private static boolean hasVideoId(String url) {
+        String lower = url == null ? "" : url.toLowerCase();
+        return lower.contains("v=") || lower.contains("youtu.be/")
+                || lower.contains("/shorts/") || lower.contains("/live/") || lower.contains("/embed/");
+    }
+
+    private static boolean isMixRadioListId(String listId) {
+        if (listId == null) {
+            return false;
+        }
+        String upper = listId.trim().toUpperCase();
+        // RD* = YouTube radio/mix/autoplay mixes (dynamic, not user's fixed playlist)
+        return upper.startsWith("RD");
+    }
+
+    private static String extractListId(String url) {
+        if (url == null) {
+            return "";
+        }
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("[?&]list=([^&]+)").matcher(url);
+        if (m.find()) {
+            try {
+                return java.net.URLDecoder.decode(m.group(1), "UTF-8");
+            } catch (Exception ignored) {
+                return m.group(1);
+            }
+        }
+        return "";
+    }
+
+    private static String extractVideoId(String url) {
+        if (url == null) {
+            return "";
+        }
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("[?&]v=([^&]+)").matcher(url);
+        if (m.find()) {
+            return m.group(1);
+        }
+        java.util.regex.Matcher shortLink = java.util.regex.Pattern.compile("youtu\\.be/([^?&/]+)").matcher(url);
+        if (shortLink.find()) {
+            return shortLink.group(1);
+        }
+        java.util.regex.Matcher shorts = java.util.regex.Pattern.compile("/shorts/([^?&/]+)").matcher(url);
+        if (shorts.find()) {
+            return shorts.group(1);
+        }
+        return "";
     }
 
     private static String normalize(String url) {
