@@ -75,6 +75,8 @@ public final class PlaybackService {
     private final BooleanProperty shuffle = new SimpleBooleanProperty(false);
     private final ObjectProperty<RepeatMode> repeatMode = new SimpleObjectProperty<>(RepeatMode.OFF);
     private final ReadOnlyObjectWrapper<String> lastError = new ReadOnlyObjectWrapper<>("");
+    private final javafx.beans.property.ReadOnlyIntegerWrapper queueVersion =
+            new javafx.beans.property.ReadOnlyIntegerWrapper();
 
     private MediaPlayer player;
     private final ReadOnlyObjectWrapper<MediaPlayer> mediaPlayer = new ReadOnlyObjectWrapper<>();
@@ -139,6 +141,15 @@ public final class PlaybackService {
         return lastError.getReadOnlyProperty();
     }
 
+    /** Incrementa sempre que a fila muda (para a interface recarregar a lista). */
+    public javafx.beans.property.ReadOnlyIntegerProperty queueVersionProperty() {
+        return queueVersion.getReadOnlyProperty();
+    }
+
+    private void bumpQueue() {
+        queueVersion.set(queueVersion.get() + 1);
+    }
+
     public ReadOnlyObjectProperty<String> lastNoticeProperty() {
         return lastNotice.getReadOnlyProperty();
     }
@@ -165,6 +176,7 @@ public final class PlaybackService {
         }
         queueLabel = label == null ? "Fila" : label;
         shuffleBag.clear();
+        bumpQueue();
         if (queue.isEmpty()) {
             stop();
             return;
@@ -181,6 +193,7 @@ public final class PlaybackService {
         queue.addAll(tracks);
         queueLabel = label == null ? queueLabel : label;
         shuffleBag.clear();
+        bumpQueue();
         if (wasEmpty && !queue.isEmpty()) {
             playIndex(0);
         }
@@ -195,6 +208,7 @@ public final class PlaybackService {
         if (index < 0) {
             queue.add(track);
             index = queue.size() - 1;
+            bumpQueue();
         }
         if (shuffle.get()) {
             refillShuffleBag(index);
@@ -561,6 +575,7 @@ public final class PlaybackService {
         disposePlayer();
         currentTrack.set(null);
         queue.clear();
+        bumpQueue();
         playing.set(false);
     }
 

@@ -51,13 +51,16 @@ public final class YtDownloadApp extends Application {
 
     private DownloadView downloadView;
     private PlayerView playerView;
+    private BorderPane root;
+    private Region sidebar;
+    private boolean cinemaMode;
 
     @Override
     public void start(Stage stage) {
         context = AppContext.bootstrap();
 
         downloadView = new DownloadView(context);
-        playerView = new PlayerView(context, this::select);
+        playerView = new PlayerView(context, this::select, this::setCinemaMode);
         views.put(Navigation.DOWNLOAD, downloadView);
         views.put(Navigation.PLAYER, playerView);
         views.put(Navigation.LIBRARY, new LibraryView(context, this::select));
@@ -65,11 +68,12 @@ public final class YtDownloadApp extends Application {
 
         contentArea.getStyleClass().add("content-area");
 
-        BorderPane root = new BorderPane();
+        root = new BorderPane();
         root.getStyleClass().add("app-shell");
-        root.setLeft(buildSidebar());
+        sidebar = buildSidebar();
+        root.setLeft(sidebar);
         root.setCenter(contentArea);
-        root.setBottom(new NowPlayingBar(context.player()));
+        root.setBottom(new NowPlayingBar(context.player(), () -> select(Navigation.PLAYER)));
 
         StackPane shell = new StackPane(root, Toaster.createLayer());
 
@@ -99,6 +103,13 @@ public final class YtDownloadApp extends Application {
 
         select(Navigation.DOWNLOAD);
 
+        // Ao iniciar qualquer video/musica, leva o usuario direto para o player.
+        context.player().currentTrackProperty().addListener((obs, old, now) -> {
+            if (now != null) {
+                select(Navigation.PLAYER);
+            }
+        });
+
         if (!context.toolsReady()) {
             downloadView.warn("yt-dlp nao encontrado. Execute scripts\\bootstrap.ps1 para instalar as ferramentas.");
         } else {
@@ -111,6 +122,11 @@ public final class YtDownloadApp extends Application {
 
     private void installShortcuts(Scene scene) {
         scene.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
+            if (event.getCode() == KeyCode.ESCAPE && cinemaMode) {
+                playerView.setCinema(false);
+                event.consume();
+                return;
+            }
             if (event.isControlDown()) {
                 if (event.getCode() == KeyCode.ENTER) {
                     select(Navigation.DOWNLOAD);
@@ -262,10 +278,21 @@ public final class YtDownloadApp extends Application {
         return new VBox(6, header, ytDlp, ff);
     }
 
+    /** Modo cinema: esconde o menu lateral para dar mais espaco ao player. */
+    public void setCinemaMode(boolean enabled) {
+        cinemaMode = enabled;
+        if (root != null) {
+            root.setLeft(enabled ? null : sidebar);
+        }
+    }
+
     private void select(Navigation item) {
         Region view = views.get(item);
         if (view == null) {
             return;
+        }
+        if (cinemaMode && item != Navigation.PLAYER && playerView != null) {
+            playerView.setCinema(false);
         }
         contentArea.getChildren().setAll(view);
         navButtons.forEach((key, button) -> {

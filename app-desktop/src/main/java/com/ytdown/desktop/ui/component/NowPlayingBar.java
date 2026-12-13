@@ -9,6 +9,7 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.ProgressBar;
 import javafx.scene.control.Slider;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.BorderPane;
@@ -26,6 +27,7 @@ import javafx.util.Duration;
 public final class NowPlayingBar extends BorderPane {
 
     private final PlaybackService playback;
+    private final Runnable onOpenPlayer;
 
     private final ArtworkView artwork = new ArtworkView(56, 6);
     private final Label titleLabel = new Label("Nada tocando");
@@ -52,7 +54,12 @@ public final class NowPlayingBar extends BorderPane {
     private final Tooltip progressTooltip = new Tooltip();
 
     public NowPlayingBar(PlaybackService playback) {
+        this(playback, null);
+    }
+
+    public NowPlayingBar(PlaybackService playback, Runnable onOpenPlayer) {
         this.playback = playback;
+        this.onOpenPlayer = onOpenPlayer;
         getStyleClass().add("now-playing-bar");
         setPadding(new Insets(10, 16, 10, 16));
         buildLeft();
@@ -70,6 +77,13 @@ public final class NowPlayingBar extends BorderPane {
         left.setAlignment(Pos.CENTER_LEFT);
         left.setMinWidth(220);
         left.setPrefWidth(260);
+        left.setCursor(javafx.scene.Cursor.HAND);
+        Tooltip.install(left, new Tooltip("Abrir o player"));
+        left.setOnMouseClicked(event -> {
+            if (onOpenPlayer != null) {
+                onOpenPlayer.run();
+            }
+        });
         setLeft(left);
     }
 
@@ -100,14 +114,24 @@ public final class NowPlayingBar extends BorderPane {
         HBox transport = new HBox(10, shuffleButton, previousButton, playButton, nextButton, repeatButton);
         transport.setAlignment(Pos.CENTER);
 
-        progressSlider.getStyleClass().add("progress-slider");
-        HBox.setHgrow(progressSlider, Priority.ALWAYS);
+        progressSlider.getStyleClass().addAll("progress-slider", "progress-slider-overlay");
         progressSlider.setMaxWidth(Double.MAX_VALUE);
         Tooltip.install(progressSlider, progressTooltip);
+
+        ProgressBar played = new ProgressBar(0);
+        played.getStyleClass().add("progress-fill");
+        played.progressProperty().bind(progressSlider.valueProperty());
+        played.setMouseTransparent(true);
+        played.setMaxWidth(Double.MAX_VALUE);
+
+        StackPane seek = new StackPane(played, progressSlider);
+        seek.setAlignment(Pos.CENTER);
+        HBox.setHgrow(seek, Priority.ALWAYS);
+
         currentTimeLabel.getStyleClass().add("time-label");
         totalTimeLabel.getStyleClass().add("time-label");
 
-        HBox progressRow = new HBox(10, currentTimeLabel, progressSlider, totalTimeLabel);
+        HBox progressRow = new HBox(10, currentTimeLabel, seek, totalTimeLabel);
         progressRow.setAlignment(Pos.CENTER);
 
         VBox center = new VBox(6, transport, progressRow);
@@ -127,9 +151,21 @@ public final class NowPlayingBar extends BorderPane {
         muteButton.getStyleClass().add("volume-button");
         muteButton.setTooltip(new Tooltip("Ativar/desativar som"));
 
-        volumeSlider.getStyleClass().add("volume-slider");
+        volumeSlider.getStyleClass().addAll("volume-slider", "volume-slider-overlay");
         volumeSlider.setPrefWidth(110);
-        HBox right = new HBox(8, muteButton, volumeSlider);
+
+        ProgressBar volumeFill = new ProgressBar(0);
+        volumeFill.getStyleClass().addAll("progress-fill", "volume-fill");
+        volumeFill.progressProperty().bind(volumeSlider.valueProperty());
+        volumeFill.setMouseTransparent(true);
+
+        StackPane volumeStack = new StackPane(volumeFill, volumeSlider);
+        volumeStack.setAlignment(Pos.CENTER);
+        volumeStack.setMinWidth(110);
+        volumeStack.setPrefWidth(110);
+        volumeStack.setMaxWidth(110);
+
+        HBox right = new HBox(8, muteButton, volumeStack);
         right.setAlignment(Pos.CENTER_RIGHT);
         right.setMinWidth(160);
         setRight(right);

@@ -858,3 +858,93 @@
     -fx-text-fill: #b3b3b3;
     -fx-font-size: 11px;
 }
+
+
+/* ------------------------------------------------------- player (novo) ------- */
+.player-stage {
+    -fx-background-color: #111111;
+    -fx-background-radius: 18;
+    -fx-border-color: #292929;
+    -fx-border-radius: 18;
+    -fx-border-width: 1;
+    -fx-padding: 16;
+}
+
+.stage-artwork {
+    -fx-background-color: transparent;
+}
+
+.player-badge {
+    -fx-font-size: 10px;
+    -fx-font-weight: bold;
+    -fx-padding: 4 10;
+    -fx-background-radius: 999;
+}
+
+.player-badge-video {
+    -fx-background-color: rgba(250, 204, 21, 0.16);
+    -fx-text-fill: #FACC15;
+}
+
+.player-badge-audio {
+    -fx-background-color: rgba(255, 255, 255, 0.08);
+    -fx-text-fill: #CFCFCF;
+}
+
+.player-notice {
+    -fx-text-fill: #FACC15;
+    -fx-font-size: 12px;
+}
+
+.fullscreen-button {
+    -fx-background-color: rgba(17, 17, 17, 0.65);
+}
+
+.queue-panel {
+    -fx-background-color: transparent;
+}
+
+.queue-count {
+    -fx-text-fill: #8a8a8a;
+    -fx-font-size: 11px;
+}
+
+
+/* ------------------------------------------------- barra fixa: progresso ----- */
+.progress-fill {
+    -fx-pref-height: 6;
+    -fx-min-height: 6;
+    -fx-max-height: 6;
+    -fx-padding: 0;
+}
+
+.progress-slider-overlay .track {
+    -fx-background-color: transparent;
+}
+
+.progress-slider-overlay:hover .track {
+    -fx-background-color: transparent;
+}
+
+.progress-slider-overlay .thumb {
+    -fx-background-color: #FACC15;
+}
+
+
+.volume-fill {
+    -fx-pref-height: 4;
+    -fx-min-height: 4;
+    -fx-max-height: 4;
+}
+
+.volume-slider-overlay .track {
+    -fx-background-color: transparent;
+}
+
+.volume-slider-overlay:hover .track {
+    -fx-background-color: transparent;
+}
+
+.volume-slider-overlay .thumb {
+    -fx-background-color: #FACC15;
+}

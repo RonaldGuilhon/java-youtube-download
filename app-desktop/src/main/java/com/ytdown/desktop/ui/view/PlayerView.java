@@ -6,18 +6,19 @@ import com.ytdown.desktop.ui.ArtworkView;
 import com.ytdown.desktop.ui.Icons;
 import com.ytdown.desktop.ui.Navigation;
 import com.ytdown.desktop.ui.component.TrackCell;
-import com.ytdown.desktop.util.TimeTextProxy;
 import com.ytdown.domain.model.MediaTrack;
 import com.ytdown.domain.model.MediaType;
+import javafx.beans.binding.Bindings;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
-import javafx.scene.Node;
+import javafx.geometry.Side;
 import javafx.scene.control.Button;
+import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.ListView;
-import javafx.scene.control.Slider;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
@@ -26,213 +27,151 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.media.MediaView;
-import javafx.util.Duration;
+import javafx.stage.Stage;
 
 import java.util.function.Consumer;
 
 /**
- * Aba do player, inspirada no Spotify: capa grande, controles centrais,
- * modo aleatorio, repeticao e a fila de reproducao ao lado.
+ * Aba do player: palco de midia (video ou capa), informacoes da faixa atual e
+ * a fila de reproducao. Os controles e o progresso ficam na barra fixa inferior.
  */
 public final class PlayerView extends BorderPane {
 
     private final PlaybackService playback;
     private final Consumer<Navigation> navigator;
+    private final Consumer<Boolean> cinemaToggle;
+    private VBox stageColumn;
+    private VBox queuePanel;
+    private Region infoBox;
+    private boolean cinema;
 
-    private final ArtworkView artwork = new ArtworkView(260, 16);
+    private final ArtworkView artwork = new ArtworkView(300, 18);
     private final MediaView mediaView = new MediaView();
+    private final StackPane stage = new StackPane();
+    private final Button fullscreenButton = new Button();
+
     private final Label titleLabel = new Label("Nada tocando");
-    private final Label artistLabel = new Label("");
+    private final Label artistLabel = new Label("Escolha uma faixa na biblioteca");
+    private final Label badgeLabel = new Label();
     private final Label queueLabel = new Label("Fila vazia");
-
-    private final Button shuffleButton = new Button();
-    private final Button previousButton = new Button();
-    private final Button playButton = new Button();
-    private final Button nextButton = new Button();
-    private final Button repeatButton = new Button();
-    private final Region playIcon = Icons.of(Icons.PLAY, 26, "transport-icon");
-    private final Region pauseIcon = Icons.of(Icons.PAUSE, 26, "transport-icon");
-    private final Region repeatIcon = Icons.of(Icons.REPEAT, 18, "transport-icon");
-    private final Region repeatOneIcon = Icons.of(Icons.REPEAT_ONE, 18, "transport-icon");
-
-    private final Slider progressSlider = new Slider(0, 1, 0);
-    private final Label currentTimeLabel = new Label("0:00");
-    private final Label totalTimeLabel = new Label("0:00");
-    private final Slider volumeSlider = new Slider(0, 1, 0.8);
-    private final Button muteButton = new Button();
-    private final Region volumeIcon = Icons.of(Icons.VOLUME, 16, "transport-icon");
-    private final Region volumeMuteIcon = Icons.of(Icons.VOLUME_MUTE, 16, "transport-icon");
-    private final Tooltip progressTooltip = new Tooltip();
+    private final Label noticeLabel = new Label();
 
     private final ObservableList<MediaTrack> queueItems = FXCollections.observableArrayList();
     private final ListView<MediaTrack> queueView = new ListView<>(queueItems);
 
-    public PlayerView(AppContext context, Consumer<Navigation> navigator) {
+    public PlayerView(AppContext context, Consumer<Navigation> navigator, Consumer<Boolean> cinemaToggle) {
         this.playback = context.player();
         this.navigator = navigator;
+        this.cinemaToggle = cinemaToggle;
         getStyleClass().add("page");
-        setCenter(buildHero());
+        setCenter(buildStageColumn());
         setRight(buildQueue());
         wire();
     }
 
     // ---------------------------------------------------------------- layout ----
 
-    private Region buildHero() {
+    private Region buildStageColumn() {
+        buildStage();
+        infoBox = infoRow();
+
+        stageColumn = new VBox(16, stage, noticeLabel, infoBox);
+        stageColumn.setPadding(new Insets(28, 24, 24, 24));
+        VBox.setVgrow(stage, Priority.ALWAYS);
+        return stageColumn;
+    }
+
+    private void buildStage() {
+        artwork.getStyleClass().add("stage-artwork");
+
         mediaView.setPreserveRatio(true);
-        mediaView.setFitWidth(440);
-        mediaView.setFitHeight(248);
+        mediaView.fitWidthProperty().bind(Bindings.max(0, stage.widthProperty().subtract(48)));
+        mediaView.fitHeightProperty().bind(Bindings.min(
+                mediaView.fitWidthProperty().multiply(9.0 / 16.0),
+                Bindings.max(0, stage.heightProperty().subtract(32))));
         mediaView.setVisible(false);
         mediaView.setManaged(false);
         mediaView.mediaPlayerProperty().bind(playback.mediaPlayerProperty());
-        StackPane artworkHolder = new StackPane(artwork, mediaView);
-        artworkHolder.getStyleClass().add("hero-artwork");
 
+        fullscreenButton.setGraphic(Icons.of(Icons.FULLSCREEN, 16, "transport-icon"));
+        fullscreenButton.getStyleClass().addAll("icon-button", "fullscreen-button");
+        fullscreenButton.setTooltip(new Tooltip("Tela cheia"));
+        fullscreenButton.setOnAction(event -> showFullscreenMenu());
+        fullscreenButton.setVisible(false);
+        fullscreenButton.setManaged(false);
+        StackPane.setAlignment(fullscreenButton, Pos.TOP_RIGHT);
+        StackPane.setMargin(fullscreenButton, new Insets(8));
+
+        stage.getChildren().addAll(artwork, mediaView, fullscreenButton);
+        stage.getStyleClass().add("player-stage");
+        stage.setMinHeight(220);
+    }
+
+    private Region infoRow() {
         titleLabel.getStyleClass().add("hero-title");
         artistLabel.getStyleClass().add("hero-artist");
         queueLabel.getStyleClass().add("hero-queue");
+        badgeLabel.getStyleClass().add("player-badge");
+        badgeLabel.setVisible(false);
+        badgeLabel.setManaged(false);
         titleLabel.setWrapText(true);
 
-        buildTransportButtons();
-
-        HBox transport = new HBox(18, shuffleButton, previousButton, playButton, nextButton, repeatButton);
-        transport.setAlignment(Pos.CENTER_LEFT);
-
-        progressSlider.getStyleClass().add("progress-slider");
-        progressSlider.setMaxWidth(Double.MAX_VALUE);
-        HBox.setHgrow(progressSlider, Priority.ALWAYS);
-        Tooltip.install(progressSlider, progressTooltip);
-        currentTimeLabel.getStyleClass().add("time-label");
-        totalTimeLabel.getStyleClass().add("time-label");
-        HBox progressRow = new HBox(10, currentTimeLabel, progressSlider, totalTimeLabel);
-        progressRow.setAlignment(Pos.CENTER);
-
-        volumeIcon.setVisible(true);
-        volumeMuteIcon.setVisible(false);
-        muteButton.setGraphic(new StackPane(volumeIcon, volumeMuteIcon));
-        muteButton.getStyleClass().add("volume-button");
-        muteButton.setTooltip(new Tooltip("Ativar/desativar som"));
-
-        volumeSlider.getStyleClass().add("volume-slider");
-        volumeSlider.setPrefWidth(160);
-        HBox volumeRow = new HBox(8, muteButton, volumeSlider);
-        volumeRow.setAlignment(Pos.CENTER_LEFT);
-
-        VBox info = new VBox(10, titleLabel, artistLabel, queueLabel, transport, progressRow, volumeRow);
-        info.setAlignment(Pos.CENTER_LEFT);
-        HBox.setHgrow(info, Priority.ALWAYS);
-        info.setMaxWidth(560);
-
-        HBox hero = new HBox(36, artworkHolder, info);
-        hero.setAlignment(Pos.CENTER_LEFT);
-        hero.setPadding(new Insets(32, 24, 24, 24));
-        return hero;
-    }
-
-    private void buildTransportButtons() {
-        shuffleButton.setGraphic(Icons.of(Icons.SHUFFLE, 18, "transport-icon"));
-        shuffleButton.getStyleClass().addAll("icon-button", "big");
-        previousButton.setGraphic(Icons.of(Icons.PREVIOUS, 22, "transport-icon"));
-        previousButton.getStyleClass().addAll("icon-button", "big");
-        nextButton.setGraphic(Icons.of(Icons.NEXT, 22, "transport-icon"));
-        nextButton.getStyleClass().addAll("icon-button", "big");
-        StackPane repeatStack = new StackPane(repeatIcon, repeatOneIcon);
-        repeatButton.setGraphic(repeatStack);
-        repeatButton.getStyleClass().addAll("icon-button", "big");
-
-        playIcon.setVisible(true);
-        pauseIcon.setVisible(false);
-        playButton.setGraphic(new StackPane(playIcon, pauseIcon));
-        playButton.getStyleClass().addAll("icon-button", "play-toggle", "big");
-
-        shuffleButton.setTooltip(new Tooltip("Modo aleatorio"));
-        previousButton.setTooltip(new Tooltip("Faixa anterior"));
-        playButton.setTooltip(new Tooltip("Reproduzir / pausar"));
-        nextButton.setTooltip(new Tooltip("Proxima faixa"));
-        repeatButton.setTooltip(new Tooltip("Repetir"));
+        VBox text = new VBox(4, titleLabel, artistLabel, queueLabel);
+        HBox.setHgrow(text, Priority.ALWAYS);
+        HBox row = new HBox(12, text, badgeLabel);
+        row.setAlignment(Pos.CENTER_LEFT);
+        return row;
     }
 
     private Region buildQueue() {
         Label header = new Label("Fila de reproducao");
         header.getStyleClass().add("section-title");
+        Label count = new Label();
+        count.getStyleClass().add("queue-count");
+        count.textProperty().bind(Bindings.size(queueItems).asString("%d faixa(s)"));
+        HBox headerRow = new HBox(8, header, count);
+        headerRow.setAlignment(Pos.CENTER_LEFT);
 
         queueView.getStyleClass().add("track-list");
         queueView.setPlaceholder(queueEmptyState());
-        queueView.setPrefWidth(360);
-        queueView.setMinWidth(300);
-        queueView.setCellFactory(view -> {
-            TrackCell cell = new TrackCell(playback, false, true, this::playQueueItem);
-            return cell;
-        });
+        queueView.setCellFactory(view -> new TrackCell(playback, false, true, this::playQueueItem));
 
-        VBox box = new VBox(12, header, queueView);
+        VBox box = new VBox(12, headerRow, queueView);
         VBox.setVgrow(queueView, Priority.ALWAYS);
-        box.setPadding(new Insets(32, 24, 24, 8));
+        box.setPadding(new Insets(28, 24, 24, 8));
         box.setMinWidth(300);
+        box.setPrefWidth(340);
+        box.getStyleClass().add("queue-panel");
+        queuePanel = box;
         return box;
     }
 
     // ------------------------------------------------------------- comportamento ----
 
     private void wire() {
-        playButton.setOnAction(event -> playback.togglePlayPause());
-        previousButton.setOnAction(event -> playback.previous());
-        nextButton.setOnAction(event -> playback.next());
-        shuffleButton.setOnAction(event -> playback.toggleShuffle());
-        repeatButton.setOnAction(event -> playback.cycleRepeat());
+        noticeLabel.getStyleClass().add("player-notice");
+        noticeLabel.setWrapText(true);
+        noticeLabel.setVisible(false);
+        noticeLabel.setManaged(false);
+        playback.lastNoticeProperty().addListener((obs, old, now) -> {
+            boolean show = now != null && !now.trim().isEmpty();
+            noticeLabel.setText(show ? now : "");
+            noticeLabel.setVisible(show);
+            noticeLabel.setManaged(show);
+        });
 
         playback.currentTrackProperty().addListener((obs, old, now) -> refreshTrack(now));
-        playback.playingProperty().addListener((obs, old, now) -> refreshPlayIcon(now));
-        playback.shuffleProperty().addListener((obs, old, now) -> refreshShuffle(now));
-        playback.repeatModeProperty().addListener((obs, old, now) -> refreshRepeat(now));
-
-        playback.currentTimeProperty().addListener((obs, old, now) ->
-                updateTimes(now, playback.totalTimeProperty().get()));
-        playback.totalTimeProperty().addListener((obs, old, now) ->
-                updateTimes(playback.currentTimeProperty().get(), now));
-
-        progressSlider.valueProperty().addListener((obs, old, now) -> {
-            progressTooltip.setText(TimeTextProxy.formatSeconds(now.doubleValue() * totalSeconds()));
-            if (progressSlider.isValueChanging() || progressSlider.isPressed()) {
-                playback.seekTo(now.doubleValue());
-            }
-        });
-        playback.progressProperty().addListener((obs, old, now) -> {
-            if (!progressSlider.isValueChanging() && !progressSlider.isPressed()) {
-                progressSlider.setValue(now.doubleValue());
-            }
-        });
-
-        volumeSlider.setValue(playback.volumeProperty().get());
-        volumeSlider.valueProperty().addListener((obs, old, now) -> playback.setVolume(now.doubleValue()));
-
-        muteButton.setOnAction(event -> playback.toggleMute());
-        playback.mutedProperty().addListener((obs, old, now) -> refreshMute(now));
-        refreshMute(playback.mutedProperty().get());
+        playback.queueVersionProperty().addListener((obs, old, now) -> refreshQueue());
 
         refreshTrack(playback.currentTrackProperty().get());
-        refreshPlayIcon(playback.playingProperty().get());
-        refreshShuffle(playback.shuffleProperty().get());
-        refreshRepeat(playback.repeatModeProperty().get());
-        updateTimes(playback.currentTimeProperty().get(), playback.totalTimeProperty().get());
         refreshQueue();
-    }
-
-    private double totalSeconds() {
-        Duration total = playback.totalTimeProperty().get();
-        return total == null ? 0 : total.toSeconds();
-    }
-
-    private void refreshMute(boolean muted) {
-        volumeIcon.setVisible(!muted);
-        volumeMuteIcon.setVisible(muted);
     }
 
     private Region queueEmptyState() {
         Region icon = Icons.of(Icons.QUEUE, 32, "empty-icon");
         Label title = new Label("A fila esta vazia");
         title.getStyleClass().add("empty-title");
-        Label subtitle = new Label("Escolha uma faixa na biblioteca para comecar a ouvir.");
+        Label subtitle = new Label("Escolha uma faixa na biblioteca para comecar.");
         subtitle.getStyleClass().add("empty-subtitle");
         subtitle.setWrapText(true);
         subtitle.setMaxWidth(240);
@@ -253,7 +192,7 @@ public final class PlayerView extends BorderPane {
     /** Recarrega a fila a partir do servico de reproducao. */
     public void refreshQueue() {
         queueItems.setAll(playback.queue());
-        queueLabel.setText(playback.queueLabel() + "  -  " + queueItems.size() + " faixa(s)");
+        queueLabel.setText(playback.queueLabel());
     }
 
     private void refreshTrack(MediaTrack track) {
@@ -261,6 +200,8 @@ public final class PlayerView extends BorderPane {
         if (track == null) {
             titleLabel.setText("Nada tocando");
             artistLabel.setText("Escolha uma faixa na biblioteca");
+            badgeLabel.setVisible(false);
+            badgeLabel.setManaged(false);
             artwork.setArtwork(null);
             setVideoMode(false);
             return;
@@ -268,7 +209,13 @@ public final class PlayerView extends BorderPane {
         titleLabel.setText(track.title());
         artistLabel.setText(track.artist());
         artwork.setArtwork(track.artworkPath());
-        setVideoMode(track.mediaType() == MediaType.VIDEO);
+        boolean video = track.mediaType() == MediaType.VIDEO;
+        badgeLabel.setText(video ? "VIDEO" : "AUDIO");
+        badgeLabel.getStyleClass().removeAll("player-badge-video", "player-badge-audio");
+        badgeLabel.getStyleClass().add(video ? "player-badge-video" : "player-badge-audio");
+        badgeLabel.setVisible(true);
+        badgeLabel.setManaged(true);
+        setVideoMode(video);
     }
 
     private void setVideoMode(boolean video) {
@@ -276,34 +223,53 @@ public final class PlayerView extends BorderPane {
         mediaView.setManaged(video);
         artwork.setVisible(!video);
         artwork.setManaged(!video);
+        fullscreenButton.setVisible(video);
+        fullscreenButton.setManaged(video);
     }
 
-    private void refreshPlayIcon(boolean playing) {
-        playIcon.setVisible(!playing);
-        pauseIcon.setVisible(playing);
+    private void showFullscreenMenu() {
+        ContextMenu menu = new ContextMenu();
+        boolean fullscreen = getScene() != null && getScene().getWindow() instanceof Stage
+                && ((Stage) getScene().getWindow()).isFullScreen();
+        MenuItem appItem = new MenuItem(fullscreen
+                ? "Sair da tela cheia do aplicativo"
+                : "Tela cheia do aplicativo (F11)");
+        appItem.setOnAction(event -> toggleFullscreen());
+        MenuItem cinemaItem = new MenuItem(cinema
+                ? "Sair do modo cinema"
+                : "Modo cinema (somente o player)");
+        cinemaItem.setOnAction(event -> setCinema(!cinema));
+        menu.getItems().addAll(appItem, cinemaItem);
+        menu.show(fullscreenButton, Side.BOTTOM, 0, 0);
     }
 
-    private void refreshShuffle(boolean enabled) {
-        shuffleButton.getStyleClass().remove("active");
-        if (enabled) {
-            shuffleButton.getStyleClass().add("active");
+    /** Modo cinema: esconde a fila e o menu lateral, mantendo o player em destaque. */
+    public void setCinema(boolean enabled) {
+        cinema = enabled;
+        if (queuePanel != null) {
+            queuePanel.setVisible(!enabled);
+            queuePanel.setManaged(!enabled);
+        }
+        if (infoBox != null) {
+            infoBox.setVisible(!enabled);
+            infoBox.setManaged(!enabled);
+        }
+        if (stageColumn != null) {
+            stageColumn.setPadding(enabled ? new Insets(8) : new Insets(28, 24, 24, 24));
+        }
+        if (cinemaToggle != null) {
+            cinemaToggle.accept(Boolean.valueOf(enabled));
         }
     }
 
-    private void refreshRepeat(PlaybackService.RepeatMode mode) {
-        repeatButton.getStyleClass().remove("active");
-        repeatIcon.setVisible(mode != PlaybackService.RepeatMode.ONE);
-        repeatOneIcon.setVisible(mode == PlaybackService.RepeatMode.ONE);
-        if (mode != PlaybackService.RepeatMode.OFF) {
-            repeatButton.getStyleClass().add("active");
+    private void toggleFullscreen() {
+        if (getScene() == null || !(getScene().getWindow() instanceof Stage)) {
+            return;
         }
-    }
-
-    private void updateTimes(Duration current, Duration total) {
-        double currentSeconds = current == null ? 0 : current.toSeconds();
-        double totalSeconds = total == null ? 0 : total.toSeconds();
-        currentTimeLabel.setText(TimeTextProxy.formatSeconds(currentSeconds));
-        totalTimeLabel.setText(TimeTextProxy.formatSeconds(totalSeconds));
+        Stage window = (Stage) getScene().getWindow();
+        boolean fullscreen = !window.isFullScreen();
+        window.setFullScreenExitHint("");
+        window.setFullScreen(fullscreen);
     }
 
     private void playQueueItem(MediaTrack track) {
