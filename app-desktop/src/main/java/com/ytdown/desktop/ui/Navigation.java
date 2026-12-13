@@ -4,8 +4,8 @@ package com.ytdown.desktop.ui;
 public enum Navigation {
 
     DOWNLOAD("Baixar", Icons.DOWNLOAD),
-    PLAYER("Player", Icons.MUSIC),
     LIBRARY("Biblioteca", Icons.LIBRARY),
+    PLAYER("Player", Icons.MUSIC),
     PLAYLISTS("Playlists", Icons.PLAYLIST);
 
     private final String label;

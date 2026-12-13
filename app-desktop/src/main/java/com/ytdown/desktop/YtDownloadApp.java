@@ -283,6 +283,36 @@ public final class YtDownloadApp extends Application {
         cinemaMode = enabled;
         if (root != null) {
             root.setLeft(enabled ? null : sidebar);
+            root.requestLayout();
+        }
+        if (!enabled) {
+            clampWindowToScreen();
+        }
+    }
+
+    /** Garante que a janela nao ultrapasse a area visivel da tela. */
+    private void clampWindowToScreen() {
+        if (root == null || root.getScene() == null || !(root.getScene().getWindow() instanceof Stage)) {
+            return;
+        }
+        Stage stage = (Stage) root.getScene().getWindow();
+        if (stage.isFullScreen()) {
+            return;
+        }
+        javafx.stage.Screen screen = javafx.stage.Screen
+                .getScreensForRectangle(stage.getX(), stage.getY(), stage.getWidth(), stage.getHeight())
+                .stream().findFirst().orElse(javafx.stage.Screen.getPrimary());
+        javafx.geometry.Rectangle2D screenArea = screen.getVisualBounds();
+        double width = Math.min(stage.getWidth(), screenArea.getWidth());
+        double height = Math.min(stage.getHeight(), screenArea.getHeight());
+        double x = Math.max(screenArea.getMinX(), Math.min(stage.getX(), screenArea.getMaxX() - width));
+        double y = Math.max(screenArea.getMinY(), Math.min(stage.getY(), screenArea.getMaxY() - height));
+        if (width != stage.getWidth() || height != stage.getHeight()
+                || x != stage.getX() || y != stage.getY()) {
+            stage.setX(x);
+            stage.setY(y);
+            stage.setWidth(width);
+            stage.setHeight(height);
         }
     }
 

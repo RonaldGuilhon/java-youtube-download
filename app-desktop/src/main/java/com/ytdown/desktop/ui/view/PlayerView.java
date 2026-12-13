@@ -40,6 +40,7 @@ public final class PlayerView extends BorderPane {
     private final PlaybackService playback;
     private final Consumer<Navigation> navigator;
     private final Consumer<Boolean> cinemaToggle;
+    private javafx.geometry.Rectangle2D windowedBounds;
     private VBox stageColumn;
     private VBox queuePanel;
     private Region infoBox;
@@ -267,9 +268,35 @@ public final class PlayerView extends BorderPane {
             return;
         }
         Stage window = (Stage) getScene().getWindow();
-        boolean fullscreen = !window.isFullScreen();
-        window.setFullScreenExitHint("");
-        window.setFullScreen(fullscreen);
+        if (!window.isFullScreen()) {
+            windowedBounds = new javafx.geometry.Rectangle2D(
+                    window.getX(), window.getY(), window.getWidth(), window.getHeight());
+            window.setFullScreenExitHint("");
+            window.setFullScreen(true);
+            return;
+        }
+        window.setFullScreen(false);
+        javafx.application.Platform.runLater(() -> restoreWindowBounds(window));
+    }
+
+    private void restoreWindowBounds(Stage window) {
+        javafx.geometry.Rectangle2D target = windowedBounds;
+        if (target == null) {
+            javafx.stage.Screen screen = javafx.stage.Screen
+                    .getScreensForRectangle(window.getX(), window.getY(), window.getWidth(), window.getHeight())
+                    .stream().findFirst().orElse(javafx.stage.Screen.getPrimary());
+            javafx.geometry.Rectangle2D area = screen.getVisualBounds();
+            double width = Math.min(window.getWidth(), area.getWidth());
+            double height = Math.min(window.getHeight(), area.getHeight());
+            target = new javafx.geometry.Rectangle2D(
+                    Math.max(area.getMinX(), Math.min(window.getX(), area.getMaxX() - width)),
+                    Math.max(area.getMinY(), Math.min(window.getY(), area.getMaxY() - height)),
+                    width, height);
+        }
+        window.setX(target.getMinX());
+        window.setY(target.getMinY());
+        window.setWidth(target.getWidth());
+        window.setHeight(target.getHeight());
     }
 
     private void playQueueItem(MediaTrack track) {
