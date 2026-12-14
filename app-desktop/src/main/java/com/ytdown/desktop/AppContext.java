@@ -30,9 +30,11 @@ public final class AppContext implements AutoCloseable {
     private final Infrastructure infrastructure;
     private final LibraryService libraryService;
     private final PlaybackService playbackService;
+    private final Path dataDirectory;
 
-    private AppContext(Infrastructure infrastructure) {
+    private AppContext(Infrastructure infrastructure, Path dataDirectory) {
         this.infrastructure = infrastructure;
+        this.dataDirectory = dataDirectory;
         this.playbackService = new PlaybackService(infrastructure.tools());
         this.libraryService = new LibraryService(infrastructure.library(), infrastructure.scanner());
     }
@@ -40,11 +42,16 @@ public final class AppContext implements AutoCloseable {
     public static AppContext bootstrap() {
         Path dataDirectory = resolveDataDirectory();
         Infrastructure infrastructure = Infrastructure.create(dataDirectory);
-        AppContext context = new AppContext(infrastructure);
+        AppContext context = new AppContext(infrastructure, dataDirectory);
         context.libraryService.reload();
         context.applyStoredPreferences();
         log.info("Aplicacao inicializada. {}", infrastructure.tools().diagnostic());
         return context;
+    }
+
+    /** Pasta onde ficam banco, configuracoes e caches do aplicativo. */
+    public Path dataDirectory() {
+        return dataDirectory;
     }
 
     private static Path resolveDataDirectory() {

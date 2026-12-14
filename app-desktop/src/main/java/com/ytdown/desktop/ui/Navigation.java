@@ -3,10 +3,12 @@ package com.ytdown.desktop.ui;
 /** Abas disponiveis na barra lateral. */
 public enum Navigation {
 
+    HOME("Inicio", Icons.HOME),
     DOWNLOAD("Baixar", Icons.DOWNLOAD),
     LIBRARY("Biblioteca", Icons.LIBRARY),
     PLAYER("Player", Icons.MUSIC),
-    PLAYLISTS("Playlists", Icons.PLAYLIST);
+    PLAYLISTS("Playlists", Icons.PLAYLIST),
+    SETTINGS("Configuracoes", Icons.SETTINGS);
 
     private final String label;
     private final String icon;

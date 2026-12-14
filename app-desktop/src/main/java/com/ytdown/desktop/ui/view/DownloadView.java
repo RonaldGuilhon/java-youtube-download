@@ -163,8 +163,9 @@ public final class DownloadView extends BorderPane {
         Label hint = new Label("Cole o link com o botao Colar, arraste-o para a janela ou pressione Enter para analisar.");
         hint.getStyleClass().add("detail-line");
 
+        VBox urlBox = new VBox(8, urlRow, hint);
         VBox content = new VBox(18,
-                new VBox(6, urlRow, hint),
+                card("Link do YouTube", urlBox),
                 buildOptionsCard(),
                 buildOutputCard(),
                 buildActionCard(),
@@ -197,7 +198,15 @@ public final class DownloadView extends BorderPane {
         HBox audioRow = new HBox(10, labeled(formatLabel, formatBox), labeled(bitrateLabel, bitrateBox));
 
         playlistSelectionLabel.getStyleClass().add("detail-line");
-        playlistOptionsRow.getChildren().setAll(playlistCheck, playlistSelectionLabel);
+
+        Button selectAll = new Button("Selecionar todos");
+        selectAll.getStyleClass().add("mini-button");
+        selectAll.setOnAction(event -> setAllPlaylistSelected(true));
+        Button clearSelection = new Button("Desmarcar todos");
+        clearSelection.getStyleClass().add("mini-button");
+        clearSelection.setOnAction(event -> setAllPlaylistSelected(false));
+
+        playlistOptionsRow.getChildren().setAll(playlistCheck, selectAll, clearSelection, playlistSelectionLabel);
         playlistOptionsRow.setAlignment(Pos.CENTER_LEFT);
         VBox optionsColumn = new VBox(14, segments, qualityRow, audioRow);
         VBox left = new VBox(14, optionsColumn, playlistOptionsRow);
@@ -599,6 +608,14 @@ public final class DownloadView extends BorderPane {
             }
         }
         return indexes;
+    }
+
+    private void setAllPlaylistSelected(boolean selected) {
+        for (PlaylistEntry entry : playlistItems.getItems()) {
+            entry.selectedProperty().set(selected);
+        }
+        playlistItems.refresh();
+        updatePlaylistSelectionLabel();
     }
 
     private void updatePlaylistSelectionLabel() {

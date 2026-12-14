@@ -21,6 +21,7 @@ import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.SelectionMode;
+import javafx.scene.control.TextField;
 import javafx.scene.control.TextInputDialog;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
@@ -343,7 +344,28 @@ public final class PlaylistsView extends BorderPane {
         final Label countLabel = new Label();
         countLabel.getStyleClass().add("page-subtitle");
 
-        final ListView<SelectableTrack> source = new ListView<SelectableTrack>(FXCollections.observableArrayList(items));
+        TextField filterField = new TextField();
+        filterField.setPromptText("Buscar por titulo ou artista");
+        filterField.getStyleClass().add("search-field");
+
+        final javafx.collections.transformation.FilteredList<SelectableTrack> visible =
+                new javafx.collections.transformation.FilteredList<SelectableTrack>(
+                        FXCollections.observableArrayList(items), item -> true);
+        filterField.textProperty().addListener((obs, oldText, newText) -> {
+            String query = newText == null ? "" : newText.trim().toLowerCase();
+            visible.setPredicate(item -> {
+                if (query.isEmpty()) {
+                    return true;
+                }
+                String title = item.track.title() == null ? "" : item.track.title().toLowerCase();
+                String artist = item.track.artist() == null ? "" : item.track.artist().toLowerCase();
+                return title.contains(query) || artist.contains(query);
+            });
+            updateSelectAllState(selectAll, visible);
+            updateCountLabel(countLabel, visible);
+        });
+
+        final ListView<SelectableTrack> source = new ListView<SelectableTrack>(visible);
         source.setPrefSize(560, 360);
         source.getStyleClass().addAll("track-list", "dialog-list");
         source.setPlaceholder(new Label("Nenhuma faixa disponivel para adicionar."));
@@ -362,8 +384,8 @@ public final class PlaylistsView extends BorderPane {
                     SelectableTrack st = getItem();
                     if (st != null) {
                         st.selected = checkBox.isSelected();
-                        updateSelectAllState(selectAll, items);
-                        updateCountLabel(countLabel, items);
+                        updateSelectAllState(selectAll, visible);
+                        updateCountLabel(countLabel, visible);
                     }
                 });
             }
@@ -387,22 +409,22 @@ public final class PlaylistsView extends BorderPane {
             @Override
             public void run() {
                 source.refresh();
-                updateSelectAllState(selectAll, items);
-                updateCountLabel(countLabel, items);
+                updateSelectAllState(selectAll, visible);
+                updateCountLabel(countLabel, visible);
             }
         };
         selectAll.setOnAction(e -> {
             boolean value = selectAll.isSelected();
-            for (SelectableTrack st : items) {
+            for (SelectableTrack st : visible) {
                 st.selected = value;
             }
             refresh.run();
         });
 
-        updateSelectAllState(selectAll, items);
-        updateCountLabel(countLabel, items);
+        updateSelectAllState(selectAll, visible);
+        updateCountLabel(countLabel, visible);
 
-        VBox content = new VBox(10, selectAll, countLabel, source);
+        VBox content = new VBox(10, filterField, selectAll, countLabel, source);
         content.setPadding(new Insets(6, 0, 0, 0));
         dialog.getDialogPane().setContent(content);
         styleDialogPane(dialog.getDialogPane());

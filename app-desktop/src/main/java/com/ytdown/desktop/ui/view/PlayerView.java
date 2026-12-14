@@ -68,6 +68,24 @@ public final class PlayerView extends BorderPane {
         setCenter(buildStageColumn());
         setRight(buildQueue());
         wire();
+        sceneProperty().addListener((obs, oldScene, scene) -> {
+            if (scene != null && scene.getWindow() instanceof Stage) {
+                Stage window = (Stage) scene.getWindow();
+                window.fullScreenProperty().addListener((o, was, now) -> {
+                    if (!now) {
+                        if (cinema) {
+                            setCinema(false);
+                        }
+                        if (windowedBounds != null) {
+                            javafx.application.Platform.runLater(() -> {
+                                restoreWindowBounds(window);
+                                windowedBounds = null;
+                            });
+                        }
+                    }
+                });
+            }
+        });
     }
 
     // ---------------------------------------------------------------- layout ----
@@ -78,6 +96,8 @@ public final class PlayerView extends BorderPane {
 
         stageColumn = new VBox(16, stage, noticeLabel, infoBox);
         stageColumn.setPadding(new Insets(28, 24, 24, 24));
+        stageColumn.setMinWidth(0);
+        stageColumn.setMaxWidth(Double.MAX_VALUE);
         VBox.setVgrow(stage, Priority.ALWAYS);
         return stageColumn;
     }
@@ -105,7 +125,11 @@ public final class PlayerView extends BorderPane {
 
         stage.getChildren().addAll(artwork, mediaView, fullscreenButton);
         stage.getStyleClass().add("player-stage");
+        // Minimo horizontal zero: o MediaView em modo cinema nao pode "vazar"
+        // a largura da tela quando a janela volta ao tamanho normal.
+        stage.setMinWidth(0);
         stage.setMinHeight(220);
+        stage.setMaxWidth(Double.MAX_VALUE);
     }
 
     private Region infoRow() {
@@ -258,6 +282,17 @@ public final class PlayerView extends BorderPane {
         if (stageColumn != null) {
             stageColumn.setPadding(enabled ? new Insets(8) : new Insets(28, 24, 24, 24));
         }
+        requestLayout();
+        if (stageColumn != null) {
+            stageColumn.requestLayout();
+        }
+        if (stage != null) {
+            stage.requestLayout();
+        }
+        // No modo cinema o botao precisa continuar acessivel para permitir sair,
+        // inclusive quando a midia e apenas audio.
+        fullscreenButton.setVisible(enabled || mediaView.isVisible());
+        fullscreenButton.setManaged(enabled || mediaView.isVisible());
         if (cinemaToggle != null) {
             cinemaToggle.accept(Boolean.valueOf(enabled));
         }

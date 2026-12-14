@@ -11,6 +11,7 @@ import com.ytdown.domain.model.MediaTrack;
 import com.ytdown.domain.model.MediaType;
 import com.ytdown.domain.model.Playlist;
 import javafx.collections.transformation.FilteredList;
+import javafx.collections.transformation.SortedList;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -21,6 +22,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
@@ -57,6 +59,8 @@ public final class LibraryView extends BorderPane {
     private enum MediaFilter { ALL, AUDIO, VIDEO }
 
     private final FilteredList<MediaTrack> filtered;
+    private final SortedList<MediaTrack> sorted;
+    private final ComboBox<String> sortBox = new ComboBox<>();
     private final ListView<MediaTrack> listView = new ListView<>();
     private final TextField searchField = new TextField();
     private final Button clearSearchButton = new Button();
@@ -72,13 +76,14 @@ public final class LibraryView extends BorderPane {
         this.playback = context.player();
         this.navigator = navigator;
         this.filtered = new FilteredList<>(context.library().tracks(), track -> true);
+        this.sorted = new SortedList<>(filtered);
 
         getStyleClass().add("page");
         setTop(buildHeader());
         setCenter(buildList());
         updatePlaceholder();
         context.library().tracks().addListener((javafx.collections.ListChangeListener<MediaTrack>) change -> updateCount());
-        filtered.addListener((javafx.collections.ListChangeListener<MediaTrack>) change -> refreshVideoGrid());
+        sorted.addListener((javafx.collections.ListChangeListener<MediaTrack>) change -> refreshVideoGrid());
         updateCount();
         refreshVideoGrid();
     }
@@ -141,10 +146,16 @@ public final class LibraryView extends BorderPane {
         HBox filters = new HBox(6, allFilter, audioFilter, videoFilter);
         filters.setAlignment(Pos.CENTER_LEFT);
 
+        sortBox.getItems().addAll("Mais recentes", "Titulo (A-Z)", "Artista (A-Z)", "Duracao");
+        sortBox.setValue("Mais recentes");
+        sortBox.getStyleClass().add("combo");
+        sortBox.setTooltip(new Tooltip("Ordenar a biblioteca"));
+        sortBox.valueProperty().addListener((obs, old, now) -> applySort(now));
+
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
-        HBox tools = new HBox(10, searchBox, filters, spacer, importButton, deleteAllButton, playAllButton);
+        HBox tools = new HBox(10, searchBox, filters, sortBox, spacer, importButton, deleteAllButton, playAllButton);
         tools.setAlignment(Pos.CENTER_LEFT);
 
         VBox header = new VBox(14, titles, tools);
@@ -160,8 +171,35 @@ public final class LibraryView extends BorderPane {
         return button;
     }
 
+    private void applySort(String option) {
+        if (option == null || option.equals("Mais recentes")) {
+            sorted.setComparator(null);
+            return;
+        }
+        if (option.equals("Titulo (A-Z)")) {
+            sorted.setComparator(java.util.Comparator.comparing(
+                    (MediaTrack track) -> track.title() == null ? "" : track.title().toLowerCase()));
+            return;
+        }
+        if (option.equals("Artista (A-Z)")) {
+            sorted.setComparator(java.util.Comparator
+                    .comparing((MediaTrack track) -> track.artist() == null ? "" : track.artist().toLowerCase())
+                    .thenComparing(track -> track.title() == null ? "" : track.title().toLowerCase()));
+            return;
+        }
+        sorted.setComparator(java.util.Comparator.comparing(
+                (MediaTrack track) -> track.duration() == null ? java.time.Duration.ZERO : track.duration())
+                .reversed());
+    }
+
+    /** Foca o campo de busca (atalho Ctrl+F). */
+    public void focusSearch() {
+        searchField.requestFocus();
+        searchField.selectAll();
+    }
+
     private Region buildList() {
-        listView.setItems(filtered);
+        listView.setItems(sorted);
         listView.getStyleClass().add("track-list");
         listView.setCellFactory(view -> {
             TrackCell cell = new TrackCell(playback, true, true, this::playTrack);
@@ -197,7 +235,7 @@ public final class LibraryView extends BorderPane {
     private void refreshVideoGrid() {
         videoGrid.getChildren().clear();
         int shown = 0;
-        for (MediaTrack track : filtered) {
+        for (MediaTrack track : sorted) {
             if (track.mediaType() == MediaType.VIDEO) {
                 videoGrid.getChildren().add(videoCard(track));
                 shown++;
@@ -359,7 +397,7 @@ public final class LibraryView extends BorderPane {
     }
 
     private void playAll() {
-        List<MediaTrack> tracks = Collections.unmodifiableList(new ArrayList<MediaTrack>(filtered));
+        List<MediaTrack> tracks = Collections.unmodifiableList(new ArrayList<MediaTrack>(sorted));
         if (tracks.isEmpty()) {
             return;
         }
@@ -367,7 +405,7 @@ public final class LibraryView extends BorderPane {
     }
 
     private void playTrack(MediaTrack track) {
-        List<MediaTrack> tracks = Collections.unmodifiableList(new ArrayList<MediaTrack>(filtered));
+        List<MediaTrack> tracks = Collections.unmodifiableList(new ArrayList<MediaTrack>(sorted));
         int index = tracks.indexOf(track);
         playback.setQueue(tracks, Math.max(index, 0), "Biblioteca");
     }
